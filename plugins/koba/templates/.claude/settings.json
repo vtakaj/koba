@@ -1,0 +1,32 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash"
+    ],
+    "deny": [
+      "Bash(git push *--force*)",
+      "Bash(git push * -f*)",
+      "Bash(git push * main)",
+      "Bash(git push * *:main)",
+      "Bash(git merge *)",
+      "Bash(gh pr merge *)",
+      "Bash(koba-merge * --approve*)",
+      "Bash(koba-merge * --reject*)",
+      "Read(./.env)",
+      "Read(./.env.*)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "network": {
+      "allowedDomains": [
+        "registry.npmjs.org",
+        "github.com",
+        "api.github.com"
+      ],
+      "allowLocalBinding": true
+    }
+  }
+}

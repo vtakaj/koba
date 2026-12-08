@@ -1,0 +1,28 @@
+{
+  "base_branch": "main",
+  "spec_glob": "specs/*.md",
+  "protected_paths": [
+    ".koba/config.json",
+    ".koba/verify.sh",
+    ".claude/settings.json"
+  ],
+  "implementer_denied_paths": [
+    "specs/**"
+  ],
+  "human_review_paths": [
+    "package.json",
+    "package-lock.json",
+    ".github/**",
+    ".claude/**",
+    ".koba/config.json",
+    ".koba/verify.sh",
+    ".koba/setup.sh"
+  ],
+  "verify_exempt": [
+    "**/*.md",
+    ".koba/log/**",
+    ".koba/evidence/**"
+  ],
+  "max_stop_blocks": 3,
+  "auto_merge": false
+}

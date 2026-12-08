@@ -1,0 +1,9 @@
+{
+  "name": "koba",
+  "version": "0.2.0",
+  "description": "仕様の承認から実装、機械の検証、止まった理由の記録までを 1 周で回す",
+  "author": {
+    "name": "vtakaj"
+  },
+  "license": "MIT"
+}
