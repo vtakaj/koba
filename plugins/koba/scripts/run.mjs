@@ -2,6 +2,8 @@
 // 承認済みの仕様 1 件を、専用の worktree の中で、人のいない Claude Code に流す。
 // - 編集は worktree の中だけ。シェルの許可と禁止は .claude/settings.json のルールで決まる
 // - 確認が要る操作は、待たずに拒否される（--permission-prompts none）
+// - koba-verify の許可は、起動する側が渡す（--allowedTools）。信頼の確認をしていないフォルダでは、
+//   リポジトリの .claude/settings.json の allow は無視されるため（記録 2026-12-08-05）
 // --dry-run は worktree と準備までを行い、Claude Code は起動しない。
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -55,7 +57,7 @@ if (dryRun) {
 const startedAt = Date.now();
 const run = spawnSync(
   'claude',
-  ['-p', `/koba:implement ${specId}`, '--plugin-dir', PLUGIN_ROOT, '--permission-mode', 'acceptEdits', '--permission-prompts', 'none', '--output-format', 'json'],
+  ['-p', `/koba:implement ${specId}`, '--plugin-dir', PLUGIN_ROOT, '--permission-mode', 'acceptEdits', '--permission-prompts', 'none', '--allowedTools', 'Bash(koba-verify *)', '--output-format', 'json'],
   { cwd: worktree, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] },
 );
 
