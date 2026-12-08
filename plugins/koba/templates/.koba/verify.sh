@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# このプロジェクトの検証。koba-verify から呼ばれる。終了コード 0 が合格。
-# 証拠（スクリーンショットなど）は $KOBA_EVIDENCE_DIR に置く。
+# Verification for this project. Called by koba-verify. Exit code 0 means pass.
+# Put evidence (screenshots and so on) in $KOBA_EVIDENCE_DIR.
 set -euo pipefail
 
-echo "verify.sh に検証（lint・型・テスト・ビルド・E2E）を書いてください。" >&2
+echo "Write the verification (lint, types, tests, build, E2E) in verify.sh." >&2
 exit 1

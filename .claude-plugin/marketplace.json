@@ -1,6 +1,6 @@
 {
   "name": "koba",
-  "description": "ソフトウェアファクトリの基盤",
+  "description": "Foundation for a software factory",
   "owner": {
     "name": "vtakaj"
   },
@@ -8,7 +8,7 @@
     {
       "name": "koba",
       "source": "./plugins/koba",
-      "description": "仕様の承認から実装、機械の検証、止まった理由の記録までを 1 周で回す"
+      "description": "Runs one cycle from spec approval through implementation, machine verification, and recording why work stopped"
     }
   ]
 }

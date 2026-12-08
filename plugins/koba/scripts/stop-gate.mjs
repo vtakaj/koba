@@ -1,9 +1,9 @@
-// Stop の hook。検証していない変更が残ったまま終わろうとしたら止める。
-// 終了を認めるのは次のどれか。
-// - 検証の対象になる変更がない
-// - 今の変更が、合格した検証のときと同じ内容である
-// - 止まった理由の記録（.koba/log/）が、最後の変更より後に書かれている
-// - 同じセッションで上限の回数まで止めた（無限に止めないための安全弁）
+// Stop hook. Blocks an attempt to finish while unverified changes remain.
+// Finishing is allowed in any of these cases.
+// - There are no changes subject to verification
+// - The current changes have the same content as when verification passed
+// - A record of why work stopped (.koba/log/) was written after the last change
+// - The same session has been blocked the maximum number of times (a safety valve against blocking forever)
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fingerprint, loadConfig, newestMtime, pendingChanges, projectDir, readJson, readStdinJson, writeJson } from './lib.mjs';
@@ -37,10 +37,10 @@ writeJson(blocksFile, { ...blocks, [session]: count });
 
 process.stderr.write(
   [
-    `koba: 検証していない変更があります（${files.length} 件。例: ${files.slice(0, 3).join(', ')}）。`,
-    '`koba-verify` を実行して合格させてください。',
-    '直しても通らないとき、または人の判断が要るときは、/koba:record で止まった理由を記録してから終了してください。',
-    `（${count}/${config.max_stop_blocks} 回目）`,
+    `koba: there are unverified changes (${files.length} file(s), e.g. ${files.slice(0, 3).join(', ')}).`,
+    'Run `koba-verify` and make it pass.',
+    'If it still does not pass after fixes, or a human decision is needed, record why you stopped with /koba:record and then finish.',
+    `(block ${count} of ${config.max_stop_blocks})`,
   ].join('\n') + '\n',
 );
 process.exit(2);

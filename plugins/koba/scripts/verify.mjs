@@ -1,6 +1,6 @@
-// koba-verify [仕様の ID]
-// プロジェクトの .koba/verify.sh を実行し、結果と証拠を残す。合否は終了コードだけで決める。
-// あわせて、このブランチで変わったファイルから、マージの前に人の承認が要るかを分類する。
+// koba-verify [spec ID]
+// Runs the project's .koba/verify.sh and keeps the result and evidence. Pass/fail is decided by the exit code alone.
+// It also classifies, from the files changed on this branch, whether human approval is required before the merge.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,12 +9,12 @@ import { branchChanges, classifyRisk, fingerprint, kobaVersion, loadConfig, pend
 const dir = process.cwd();
 const config = loadConfig(dir);
 if (!config) {
-  console.error('koba-verify: .koba/config.json がありません。プロジェクトの最上位で実行するか、koba-init を先に実行してください。');
+  console.error('koba-verify: .koba/config.json not found. Run this at the top of the project, or run koba-init first.');
   process.exit(64);
 }
 const script = join(dir, '.koba', 'verify.sh');
 if (!existsSync(script)) {
-  console.error('koba-verify: .koba/verify.sh がありません。');
+  console.error('koba-verify: .koba/verify.sh not found.');
   process.exit(64);
 }
 
@@ -49,15 +49,15 @@ const result = {
 };
 writeJson(join(evidenceDir, 'result.json'), result);
 
-// 指紋は検証の後に取る（検証が書き出すファイルは対象外にしてある）。
+// Take the fingerprint after verification (files that verification writes are excluded).
 const pending = pendingChanges(dir, config);
 writeJson(join(dir, '.koba', 'run', 'verified.json'), { ok, fingerprint: fingerprint(dir, pending), at: startedAt.toISOString(), spec: specId });
 if (ok) rmSync(join(dir, '.koba', 'run', 'stop-blocks.json'), { force: true });
 
 if (!process.env.KOBA_QUIET) {
   console.log(output.trimEnd().split('\n').slice(-40).join('\n'));
-  console.log(`\nkoba-verify: ${ok ? '合格' : '不合格'}（終了コード ${run.status}、koba ${result.koba.rev}）`);
-  console.log(`人の承認: ${risk.human_review ? '要る（' + risk.reasons.map((r) => r.path).join(', ') + '）' : '要らない'}`);
-  console.log(`証拠: ${join('.koba', 'evidence', specId)}/`);
+  console.log(`\nkoba-verify: ${ok ? 'passed' : 'failed'} (exit code ${run.status}, koba ${result.koba.rev})`);
+  console.log(`Human approval: ${risk.human_review ? 'required (' + risk.reasons.map((r) => r.path).join(', ') + ')' : 'not required'}`);
+  console.log(`Evidence: ${join('.koba', 'evidence', specId)}/`);
 }
 process.exit(ok ? 0 : 1);

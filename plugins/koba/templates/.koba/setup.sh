@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
-# koba-run が、新しい worktree で最初に実行する準備。依存関係の導入などを書く。
-# $KOBA_MAIN_DIR は元のリポジトリのフォルダ。
+# The setup that koba-run runs first in a new worktree. Write things like installing dependencies here.
+# $KOBA_MAIN_DIR is the folder of the original repository.
 set -euo pipefail

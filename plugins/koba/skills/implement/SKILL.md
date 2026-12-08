@@ -1,62 +1,62 @@
 ---
 name: implement
-description: 承認済みの仕様を、実装から検証、証拠の作成、マージの関門まで 1 周で進める。「仕様 NNN を実装して」「この spec を流して」と言われたとき、koba-run から呼ばれたときに使う。
-argument-hint: "[仕様の ID]"
+description: Takes an approved spec through one cycle, from implementation to verification, building the evidence, and the merge gate. Use when told "implement spec NNN" or "run this spec" (Japanese, e.g. 「仕様 NNN を実装して」「この spec を流して」), or when called from koba-run.
+argument-hint: "[spec ID]"
 ---
 
-# implement — 承認済みの仕様を 1 周流す
+# implement — run an approved spec through one cycle
 
-人はその場にいない。確認を求めず、最後まで進めるか、記録して止まる。
+No human is present. Do not ask for confirmation: either go through to the end, or record and stop.
 
-## 始める前に
+## Before starting
 
-1. `specs/` から対象の仕様を読む。`status: approved` でなければ始めない。
-2. 作業ブランチ `koba/NNN-短い名前` の上にいることを確かめる。いなければ作って切り替える（`koba-run` から呼ばれたときは、すでにその上にいる）。
+1. Read the target spec from `specs/`. Do not start unless it is `status: approved`.
+2. Check that you are on the work branch `koba/NNN-short-name`. If not, create it and switch to it (when called from `koba-run`, you are already on it).
 
-## 実装
+## Implementation
 
-3. `koba:implementer` に、仕様のファイルのパスを渡して実装を任せる。渡すのはパスと「受け入れ基準を満たすテストを先に書くこと」だけ。実装の方法は指示しない。
-4. 戻ってきたら、`koba-verify NNN` を実行する。`koba-verify` は 1 回の Bash で単独で実行する（`;`、`&&`、パイプ、リダイレクト、`cd` を付けない）。ブラウザを使う検証はサンドボックスの外でしか動かず、他のコマンドとまとめると、全体がサンドボックスの中で実行されて落ちる。結果は、別のコマンドで `.koba/evidence/NNN/result.json` と `verify.log` を読む。合否は、このコマンドの終了コードだけで決める。実装役の「できました」という報告では決めない。
-5. 不合格なら、`.koba/evidence/NNN/verify.log` の失敗の箇所を実装役に渡して直させる。直すのは通算 3 回まで。
-6. 合格したら、コードをコミットする。`git add` はファイルやフォルダを名前で指定する（`git add -A` と `git add .` は、利用者の設定で禁止されていることがある）。メッセージの末尾に、使った koba の版を trailer として入れる（版は `.koba/evidence/NNN/result.json` の `koba.rev`）。
+3. Hand the implementation to `koba:implementer`, passing the path of the spec file. Pass only the path and "write the tests that meet the acceptance criteria first". Do not tell it how to implement.
+4. When it returns, run `koba-verify NNN`. Run `koba-verify` alone in a single Bash call (no `;`, `&&`, pipe, redirect, or `cd`). Verification that uses a browser only works outside the sandbox, and when it is combined with other commands the whole thing runs inside the sandbox and fails. Read the result with a separate command, from `.koba/evidence/NNN/result.json` and `verify.log`. Pass/fail is decided by the exit code of this command alone, not by the implementer's report that it is done.
+5. If it fails, pass the failing part of `.koba/evidence/NNN/verify.log` to the implementer and have it fixed. At most 3 fixes in total.
+6. Once it passes, commit the code. Name files or folders in `git add` (`git add -A` and `git add .` may be denied by the user's settings). Put the koba version in use at the end of the message as a trailer (the version is `koba.rev` in `.koba/evidence/NNN/result.json`).
 
    ```
-   仕様 NNN: 短い説明
+   spec NNN: short description
 
    Koba: v0.2.0
-   Spec: specs/NNN-短い名前.md
+   Spec: specs/NNN-short-name.md
    ```
 
-## 照合と証拠
+## Cross-check and evidence
 
-7. `/koba:verify NNN` の手順で、検証役による照合を行い、証拠のページ（`report.md`）と判定（`verdict.json`）を作る。
-8. 検証役が差し戻したら、指摘を実装役に渡して 4 に戻る（回数は通算で数える）。
+7. Following the steps of `/koba:verify NNN`, have the verifier do the cross-check, and create the evidence page (`report.md`) and the verdict (`verdict.json`).
+8. If the verifier rejects, pass its findings to the implementer and go back to 4 (the count is cumulative).
 
-## マージの関門
+## Merge gate
 
-9. リモート（`origin`）があれば、作業ブランチを push し、PR がなければ作る。PR の本文には証拠のページの内容を入れる。リモートがなければ何もしない。
-10. `koba-merge NNN` を実行する。結果は終了コードで分かる。
+9. If there is a remote (`origin`), push the work branch and create a PR if there is none. Put the content of the evidence page in the PR body. If there is no remote, do nothing.
+10. Run `koba-merge NNN`. The exit code tells you the result.
 
-    | 終了コード | 意味 | すること |
+    | Exit code | Meaning | What to do |
     |---|---|---|
-    | 0 | main にマージされた | 終わり |
-    | 3 | 条件は満たした。人の承認を待っている | 正常な終わり方。そのまま終わる |
-    | 1 | 条件を満たさない | 出力に書かれた理由を直す。直せなければ記録して止まる |
+    | 0 | Merged into main | Done |
+    | 3 | Conditions met. Waiting for human approval | A normal way to end. Finish as is |
+    | 1 | Conditions not met | Fix the reasons written in the output. If you cannot, record and stop |
 
-11. 最後に、次を短く報告する：マージの判定、証拠のページのパス、人に確かめてほしいこと、記録した件数。
+11. Finally, report the following briefly: the merge decision, the path of the evidence page, things for a human to check, and the number of records written.
 
-## 進められないとき
+## When you cannot proceed
 
-次のどれかなら、そこで止まる。`/koba:record` で `kind: stopped` の記録を書き、記録をコミットして終わる。
+In any of the following cases, stop there. Write a `kind: stopped` record with `/koba:record`, commit the record, and finish.
 
-- 3 回直しても検証か照合が通らない
-- 仕様が足りない、または基準どうしが矛盾している
-- hook や権限に止められた（別の方法で回避しない）
+- Verification or the cross-check does not pass after 3 fixes
+- The spec is missing something, or the criteria contradict each other
+- A hook or permission stopped you (do not work around it by another route)
 
-検証を弱める、テストを消す、基準を読み替える、のどれもしない。
+Do none of these: weaken verification, delete tests, or reinterpret a criterion.
 
-## 守ること
+## Rules
 
-- 1 度に 1 件だけ流す。
-- `git merge`、main への push、強制 push、`koba-merge` の `--approve` は使わない。
-- 途中で起きた「人が直した」「検証をすり抜けた」も `/koba:record` で記録する。
+- Run only one item at a time.
+- Do not use `git merge`, pushing to main, force-pushing, or `--approve` of `koba-merge`.
+- Also record with `/koba:record` any "a human fixed it" or "it slipped past verification" that happened along the way.

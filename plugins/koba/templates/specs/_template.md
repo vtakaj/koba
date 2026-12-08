@@ -1,26 +1,26 @@
 ---
 id: NNN
-title: 短い説明
-status: draft            # draft / approved / done（approved にできるのは人だけ）
+title: Short description
+status: draft            # draft / approved / done (only a human can set approved)
 work_item:
-irreversible: []         # 元に戻しにくい決定（データの形、公開範囲、認証、公開 API、依存関係）
+irreversible: []         # hard-to-undo decisions (data shape, visibility, authentication, public API, dependencies)
 ---
 
-## 目的
+## Purpose
 
-誰が、何をできるようになるか。1〜2 文。
+Who becomes able to do what. One or two sentences.
 
-## 範囲
+## Scope
 
-- やること：
-- やらないこと：
+- In scope:
+- Out of scope:
 
-## 受け入れ基準
+## Acceptance criteria
 
-| ID | 基準 | 確かめ方（テストの名前・シナリオ） |
+| ID | Criterion | How to verify (test name or scenario) |
 |---|---|---|
 | AC-1 |  |  |
 
-## 人が決めること
+## Decisions for a human
 
-- （未決の点があれば質問として書く。なければ「なし」）
+- (Write any open points as questions. If there are none, write "None")

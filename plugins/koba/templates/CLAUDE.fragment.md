@@ -1,12 +1,13 @@
 <!-- koba -->
-## koba（ソフトウェアファクトリ）での進め方
+## Working with koba (software factory)
 
-このリポジトリは koba の上で開発する。人はその場にいない前提で進める。
+This repository is developed on koba. Work on the assumption that no human is present.
 
-- 作業の順：仕様（`/koba:spec`）→ 人の承認 → `koba-run NNN`（worktree の中で実装、検証、証拠、マージの関門まで）
-- 人に確認を求めない。選択肢は「やってよい」「できない」「記録して止まる」の 3 つ
-- 作業ブランチ（`koba/*`）の中では、編集、依存関係の追加、コミット、push、PR の作成を自由に行ってよい
-- main に入れるのは `koba-merge` だけ。`git merge`、main への push、強制 push はしない
-- 合否は `koba-verify` の終了コードで決める。検証の中身（`.koba/verify.sh`）、`.koba/config.json`、`.claude/settings.json`、承認済みの仕様は変えられない
-- 進められないとき、人が直したとき、検証をすり抜けたときは、`/koba:record` で `.koba/log/` に記録する
-- 1 度に流す作業項目は 1 件
+- Order of work: spec (`/koba:spec`) → human approval → `koba-run NNN` (implementation, verification, evidence, and the merge gate, all inside a worktree)
+- Do not ask a human to confirm. There are three choices: "allowed", "not possible", and "record and stop"
+- Inside a work branch (`koba/*`), you may freely edit, add dependencies, commit, push, and create a PR
+- Only `koba-merge` puts changes into main. Do not run `git merge`, push to main, or force-push
+- Pass/fail is decided by the exit code of `koba-verify`. The verification itself (`.koba/verify.sh`), `.koba/config.json`, `.claude/settings.json`, and approved specs cannot be changed
+- When you cannot proceed, when a human fixed something, or when something slipped past verification, record it in `.koba/log/` with `/koba:record`
+- Run one work item at a time
+- Language: write repository content (code comments, docs, specs, records, commit messages) in English. User-facing docs also have a Japanese version (`*.ja.md`), kept in sync. Reply to a person in that person's language

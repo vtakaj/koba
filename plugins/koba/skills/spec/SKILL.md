@@ -1,29 +1,29 @@
 ---
 name: spec
-description: 作業項目から仕様と受け入れ基準を下書きし、人の承認を待つ。「仕様を書いて」「この作業項目の spec を作って」と言われたとき、koba の 1 周を始めるときに使う。
+description: Drafts a spec and acceptance criteria from a work item, then waits for human approval. Use when told "write a spec" or "create a spec for this work item" (Japanese, e.g. 「仕様を書いて」「この作業項目の spec を作って」), or when starting a koba cycle.
 ---
 
-# spec — 仕様と受け入れ基準を作る
+# spec — create a spec and acceptance criteria
 
-作業項目 1 件につき、仕様を 1 本書く。実装はしない。
+Write one spec per work item. Do not implement.
 
-## 手順
+## Steps
 
-1. 作業項目（利用者の依頼、または `work-items/` のファイル）を読む。足りない点は、推測で埋めずに「人が決めること」の欄に質問として書く。
-2. `specs/_template.md` を写して `specs/NNN-短い名前.md` を作る。NNN は既存の最大の番号に 1 を足す。
-3. 受け入れ基準を書く。1 行が 1 つの基準で、それぞれに「確かめ方」を書く。
-   - 確かめ方は、機械が合否を出せるものにする（テストの名前、E2E のシナリオ、コマンドの終了コード）。
-   - 「使いやすい」「正しく動く」のように合否を出せない書き方をしない。
-   - 時間に依存する動きは、時計を進めて確かめると書く。実時間を待つ書き方をしない。
-4. 元に戻しにくい決定（データの形、公開範囲、認証、公開する API、依存関係の追加）が含まれるなら、`irreversible` の欄に挙げる。
-5. `status: draft` のまま、利用者に見せて承認を求める。見せるのは、目的、受け入れ基準の表、人が決めること、の 3 つ。
+1. Read the work item (the user's request, or a file in `work-items/`). Do not fill gaps with guesses: write them as questions under "Decisions for a human".
+2. Copy `specs/_template.md` to create `specs/NNN-short-name.md`. NNN is the highest existing number plus 1.
+3. Write the acceptance criteria. One row is one criterion, and each has a "How to verify".
+   - Make "How to verify" something a machine can pass or fail (a test name, an E2E scenario, a command's exit code).
+   - Do not write things that cannot be passed or failed, such as "easy to use" or "works correctly".
+   - For time-dependent behavior, write that it is checked by advancing the clock. Do not write it so that real time has to pass.
+4. If hard-to-undo decisions are included (data shape, visibility, authentication, public APIs, adding dependencies), list them in the `irreversible` field.
+5. Leave it at `status: draft`, show it to the user, and ask for approval. Show three things: the purpose, the acceptance criteria table, and the decisions for a human.
 
-## 承認
+## Approval
 
-- 承認できるのは人だけ。利用者が承認すると言ったら、`status: approved` に変える。
-- 承認した後の仕様は hook が編集を止める。変更が要るときは、利用者が `status: draft` に戻してから直す。
+- Only a human can approve. When the user says they approve, change it to `status: approved`.
+- After approval, a hook stops edits to the spec. When a change is needed, the user sets it back to `status: draft` and then fixes it.
 
-## 書かないこと
+## What not to write
 
-- 実装の方法（どのファイルをどう直すか）。それは実装役が決める。
-- 作業項目にない機能。思いついたものは「やらないこと」に書く。
+- How to implement (which file to change and how). The implementer decides that.
+- Features not in the work item. Write any that come to mind under "Out of scope".

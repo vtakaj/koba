@@ -54,20 +54,20 @@ function guard(dir, rel, extra = {}, env = {}) {
 const stopGate = (dir) => node('stop-gate.mjs', dir, [], { input: { session_id: 's' } });
 const readJson = (dir, rel) => JSON.parse(readFileSync(join(dir, rel), 'utf8'));
 
-// 作業ブランチを作り、変更をコミットし、検証役が通した状態にする。
+// Creates the work branch, commits the changes, and puts it in the state where the verifier has passed it.
 function makeBranch(dir, { files = { 'src/app.ts': 'export const a = 1;\n' }, verdict = 'pass' } = {}) {
   const git = gitIn(dir);
   git('switch', '-q', '-c', 'koba/002-approved');
   for (const [rel, text] of Object.entries(files)) write(dir, rel, text);
   git('add', '-A');
-  git('commit', '-q', '-m', '仕様 002');
+  git('commit', '-q', '-m', 'spec 002');
   if (verdict) {
     write(dir, '.koba/evidence/002/verdict.json', JSON.stringify({ spec: '002', verdict, head: git('rev-parse', 'HEAD').trim() }));
   }
   return git;
 }
 
-test('glob: * は 1 階層、** は階層をまたぐ', () => {
+test('glob: * matches one level, ** crosses levels', () => {
   assert.ok(globToRegExp('specs/*.md').test('specs/001.md'));
   assert.ok(!globToRegExp('specs/*.md').test('specs/sub/001.md'));
   assert.ok(globToRegExp('**/*.md').test('README.md'));
@@ -76,26 +76,26 @@ test('glob: * は 1 階層、** は階層をまたぐ', () => {
   assert.ok(!globToRegExp('package.json').test('packageXjson'));
 });
 
-test('guard: koba の対象でないプロジェクトでは何もしない', () => {
+test('guard: does nothing in a project outside koba\'s scope', () => {
   const dir = makeProject({ koba: false });
   assert.equal(guard(dir, 'specs/002-approved.md'), 'none');
 });
 
-test('guard: 承認済みの仕様は deny、下書きは通す', () => {
+test('guard: denies approved specs, lets drafts through', () => {
   const dir = makeProject();
   assert.equal(guard(dir, 'specs/002-approved.md'), 'deny');
   assert.equal(guard(dir, 'specs/001-draft.md'), 'none');
   assert.equal(guard(dir, 'specs/003-new.md'), 'none');
 });
 
-test('guard: 人への確認は返さない。元に戻しにくい変更も、編集の時点では通す', () => {
+test('guard: never asks a human. Hard-to-undo changes also pass at edit time', () => {
   const dir = makeProject();
   assert.equal(guard(dir, 'package.json'), 'none');
   assert.equal(guard(dir, 'migrations/001/up.sql'), 'none');
   assert.equal(guard(dir, 'src/app.ts'), 'none');
 });
 
-test('guard: 合否を決めるファイルは誰も変えられない。人の保守のときだけ通す', () => {
+test('guard: nobody can change the files that decide pass/fail. Only human maintenance passes', () => {
   const dir = makeProject();
   for (const rel of ['.koba/verify.sh', '.koba/config.json', '.claude/settings.json']) {
     assert.equal(guard(dir, rel), 'deny', rel);
@@ -103,30 +103,30 @@ test('guard: 合否を決めるファイルは誰も変えられない。人の�
   }
 });
 
-test('guard: 実装役は仕様を変えられない', () => {
+test('guard: the implementer cannot change specs', () => {
   const dir = makeProject();
   const asImplementer = { agent_type: 'koba:implementer' };
   assert.equal(guard(dir, 'specs/001-draft.md', asImplementer), 'deny');
   assert.equal(guard(dir, 'src/app.ts', asImplementer), 'none');
 });
 
-test('guard: プロジェクトの外のファイルには関わらない', () => {
+test('guard: leaves files outside the project alone', () => {
   const dir = makeProject();
   const r = node('guard.mjs', dir, [], { input: { tool_input: { file_path: '/tmp/package.json' } } });
   assert.equal(r.stdout, '');
 });
 
-test('stop-gate: 変更がなければ終了を認める', () => {
+test('stop-gate: allows finishing when there are no changes', () => {
   assert.equal(stopGate(makeProject()).status, 0);
 });
 
-test('stop-gate: 文書だけの変更では止めない', () => {
+test('stop-gate: does not block on document-only changes', () => {
   const dir = makeProject();
   write(dir, 'docs/note.md', 'memo');
   assert.equal(stopGate(dir).status, 0);
 });
 
-test('stop-gate: 未検証の変更があれば止め、上限を超えたら認める', () => {
+test('stop-gate: blocks on unverified changes, allows once past the limit', () => {
   const dir = makeProject();
   write(dir, 'src/app.ts', 'export const a = 1;\n');
   for (let i = 0; i < 3; i++) {
@@ -137,7 +137,7 @@ test('stop-gate: 未検証の変更があれば止め、上限を超えたら認
   assert.equal(stopGate(dir).status, 0);
 });
 
-test('stop-gate: 検証に合格した状態なら認め、その後に変えたら止める', () => {
+test('stop-gate: allows a state that passed verification, blocks after a later change', () => {
   const dir = makeProject();
   write(dir, 'src/app.ts', 'export const a = 1;\n');
   const v = node('verify.mjs', dir, ['001']);
@@ -147,16 +147,16 @@ test('stop-gate: 検証に合格した状態なら認め、その後に変えた
   assert.equal(stopGate(dir).status, 2);
 });
 
-test('stop-gate: 検証が不合格なら止める', () => {
+test('stop-gate: blocks when verification failed', () => {
   const dir = makeProject({ verify: 'echo NG; exit 3' });
   write(dir, 'src/app.ts', 'export const a = 1;\n');
   const v = node('verify.mjs', dir, ['001']);
   assert.equal(v.status, 1);
-  assert.match(v.stdout, /不合格/);
+  assert.match(v.stdout, /koba-verify: failed/);
   assert.equal(stopGate(dir).status, 2);
 });
 
-test('stop-gate: 変更より後に止まった理由の記録があれば認める', async () => {
+test('stop-gate: allows when a record of why work stopped is newer than the changes', async () => {
   const dir = makeProject();
   write(dir, 'src/app.ts', 'export const a = 1;\n');
   await new Promise((r) => setTimeout(r, 20));
@@ -164,7 +164,7 @@ test('stop-gate: 変更より後に止まった理由の記録があれば認め
   assert.equal(stopGate(dir).status, 0);
 });
 
-test('verify: 結果、証拠、koba の版を残す', () => {
+test('verify: keeps the result, the evidence, and the koba version', () => {
   const dir = makeProject({ verify: 'echo ok > "$KOBA_EVIDENCE_DIR/proof.txt"' });
   write(dir, 'src/app.ts', 'export const a = 1;\n');
   const v = node('verify.mjs', dir, ['007']);
@@ -176,7 +176,7 @@ test('verify: 結果、証拠、koba の版を残す', () => {
   assert.equal(readFileSync(join(dir, '.koba/evidence/007/proof.txt'), 'utf8').trim(), 'ok');
 });
 
-test('verify: コミット済みの変更も含めて、人の承認が要るかを分類する', () => {
+test('verify: classifies whether human approval is required, including committed changes', () => {
   const dir = makeProject();
   makeBranch(dir, { files: { 'src/app.ts': 'x\n', 'package.json': '{}\n' } });
   write(dir, 'migrations/001/up.sql', 'create table t();\n');
@@ -187,7 +187,7 @@ test('verify: コミット済みの変更も含めて、人の承認が要るか
   assert.deepEqual(risk.reasons.map((r) => r.path), ['migrations/001/up.sql', 'package.json']);
 });
 
-test('merge: 条件を満たしても、自動マージが切られていれば人を待つ。通っていたはずの件として残す', () => {
+test('merge: waits for a human when auto-merge is off even if conditions are met. Recorded as one that would have passed', () => {
   const dir = makeProject();
   const git = makeBranch(dir);
   const r = node('merge.mjs', dir, ['002']);
@@ -195,11 +195,11 @@ test('merge: 条件を満たしても、自動マージが切られていれば�
   const merge = readJson(dir, '.koba/evidence/002/merge.json');
   assert.equal(merge.decision, 'waiting');
   assert.equal(merge.would_auto, true);
-  assert.equal(git('status', '--porcelain').trim(), '', '証拠はコミットされている');
-  assert.ok(!git('log', '--oneline', 'main').includes('マージ'));
+  assert.equal(git('status', '--porcelain').trim(), '', 'the evidence is committed');
+  assert.ok(!git('log', '--oneline', 'main').includes('Merge spec'));
 });
 
-test('merge: 自動マージを入れていれば、低リスクの変更は main に入る', () => {
+test('merge: with auto-merge on, a low-risk change goes into main', () => {
   const dir = makeProject({ config: { auto_merge: true } });
   const git = makeBranch(dir);
   const r = node('merge.mjs', dir, ['002']);
@@ -208,7 +208,7 @@ test('merge: 自動マージを入れていれば、低リスクの変更は mai
   assert.equal(git('show', 'main:src/app.ts'), 'export const a = 1;\n');
 });
 
-test('merge: 元に戻しにくい変更は、自動マージを入れていても人を待つ。人が承認すれば入る', () => {
+test('merge: a hard-to-undo change waits for a human even with auto-merge on. It goes in once a human approves', () => {
   const dir = makeProject({ config: { auto_merge: true } });
   const git = makeBranch(dir, { files: { 'package.json': '{}\n' } });
   const waiting = node('merge.mjs', dir, ['002']);
@@ -221,11 +221,11 @@ test('merge: 元に戻しにくい変更は、自動マージを入れていて�
   assert.equal(JSON.parse(git('show', 'main:.koba/evidence/002/merge.json')).by, 'human');
 });
 
-test('merge: 検証役の判定がない、差し戻し、判定の後の変更、検証の不合格は通さない', () => {
+test('merge: does not pass with no verifier verdict, a rejection, changes after the verdict, or failed verification', () => {
   const cases = [
-    [{}, { verdict: null }, /判定（verdict\.json）がない/],
-    [{}, { verdict: 'reject' }, /差し戻して/],
-    [{ verify: 'exit 1' }, {}, /検証が不合格/],
+    [{}, { verdict: null }, /no verifier verdict \(verdict\.json\)/],
+    [{}, { verdict: 'reject' }, /the verifier rejected it/],
+    [{ verify: 'exit 1' }, {}, /verification failed/],
   ];
   for (const [project, branch, message] of cases) {
     const dir = makeProject({ config: { auto_merge: true }, ...project });
@@ -237,55 +237,55 @@ test('merge: 検証役の判定がない、差し戻し、判定の後の変更�
   const dir = makeProject({ config: { auto_merge: true } });
   const git = makeBranch(dir);
   write(dir, 'src/app.ts', 'export const a = 2;\n');
-  git('commit', '-q', '-am', '後から変更');
+  git('commit', '-q', '-am', 'later change');
   const r = node('merge.mjs', dir, ['002']);
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /検証役が見た後に変更がある/);
+  assert.match(r.stderr, /changes after the verifier's check/);
 });
 
-test('merge: 未コミットの変更があれば通さない。作業ブランチの外では動かない', () => {
+test('merge: does not pass with uncommitted changes. Does not run outside a work branch', () => {
   const dir = makeProject();
   assert.equal(node('merge.mjs', dir, ['002']).status, 64);
   makeBranch(dir);
   write(dir, 'src/other.ts', 'x\n');
   const r = node('merge.mjs', dir, ['002']);
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /コミットされていない変更/);
+  assert.match(r.stderr, /uncommitted changes/);
 });
 
-test('merge: 差し戻しは理由とともに記録される', () => {
+test('merge: a rejection is recorded with its reason', () => {
   const dir = makeProject();
   makeBranch(dir);
   assert.equal(node('merge.mjs', dir, ['002', '--reject']).status, 64);
-  assert.equal(node('merge.mjs', dir, ['002', '--reject', '見出しの文言が違う']).status, 0);
+  assert.equal(node('merge.mjs', dir, ['002', '--reject', 'the heading text is wrong']).status, 0);
   const merge = readJson(dir, '.koba/evidence/002/merge.json');
   assert.equal(merge.decision, 'rejected');
-  assert.equal(merge.reason, '見出しの文言が違う');
+  assert.equal(merge.reason, 'the heading text is wrong');
 });
 
-test('run: 承認済みの仕様だけ、worktree を作って準備する', () => {
+test('run: creates and sets up a worktree only for an approved spec', () => {
   const dir = makeProject();
   const git = gitIn(dir);
   write(dir, '.koba/setup.sh', 'echo "$KOBA_MAIN_DIR" > setup-ran.txt\n');
   git('add', '-A');
   git('commit', '-q', '-m', 'setup');
-  assert.equal(node('run.mjs', dir, ['001', '--dry-run']).status, 64, '下書きは流さない');
-  assert.equal(node('run.mjs', dir, ['009', '--dry-run']).status, 64, 'ない仕様は流さない');
+  assert.equal(node('run.mjs', dir, ['001', '--dry-run']).status, 64, 'a draft is not run');
+  assert.equal(node('run.mjs', dir, ['009', '--dry-run']).status, 64, 'a missing spec is not run');
   const r = node('run.mjs', dir, ['002', '--dry-run']);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const worktree = join(dirname(dir), `${basename(dir)}.koba`, '002');
   assert.equal(gitIn(worktree)('rev-parse', '--abbrev-ref', 'HEAD').trim(), 'koba/002-approved');
   assert.equal(readFileSync(join(worktree, 'setup-ran.txt'), 'utf8').trim(), dir);
-  assert.equal(node('run.mjs', dir, ['002', '--dry-run']).status, 0, '2 回目は同じ worktree を使う');
+  assert.equal(node('run.mjs', dir, ['002', '--dry-run']).status, 0, 'the second run uses the same worktree');
 });
 
-test('run: 承認は main にコミットされた仕様で確かめる（作業中の書き換えは見ない）', () => {
+test('run: approval is checked on the spec committed to main (uncommitted rewrites are not looked at)', () => {
   const dir = makeProject();
   write(dir, 'specs/001-draft.md', '---\nid: 001\nstatus: approved\n---\n');
   assert.equal(node('run.mjs', dir, ['001', '--dry-run']).status, 64);
 });
 
-test('init: 雛形を置き、2 回目は上書きしない', () => {
+test('init: places the templates, and does not overwrite on the second run', () => {
   const dir = makeProject({ koba: false });
   const first = node('init.mjs', dir);
   assert.equal(first.status, 0, first.stderr);
@@ -293,11 +293,11 @@ test('init: 雛形を置き、2 回目は上書きしない', () => {
   assert.ok(existsSync(join(dir, '.koba/setup.sh')));
   const settings = readJson(dir, '.claude/settings.json');
   assert.equal(settings.sandbox.enabled, true);
-  assert.equal(settings.sandbox.allowUnsandboxedCommands, false, 'サンドボックスの外には出られない');
+  assert.equal(settings.sandbox.allowUnsandboxedCommands, false, 'cannot leave the sandbox');
   for (const rule of ['Bash(git merge *)', 'Bash(git push * main)', 'Bash(koba-merge * --approve*)']) {
     assert.ok(settings.permissions.deny.includes(rule), rule);
   }
-  assert.equal(readJson(dir, '.koba/config.json').auto_merge, false, '自動マージは最初は切る');
+  assert.equal(readJson(dir, '.koba/config.json').auto_merge, false, 'auto-merge starts off');
   write(dir, '.koba/verify.sh', 'exit 0\n');
   assert.equal(node('init.mjs', dir).status, 0);
   assert.equal(readFileSync(join(dir, '.koba/verify.sh'), 'utf8'), 'exit 0\n');

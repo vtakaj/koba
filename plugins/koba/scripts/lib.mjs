@@ -1,4 +1,4 @@
-// koba の hook とコマンドが共有する処理。
+// Code shared by the koba hooks and commands.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -10,10 +10,10 @@ export const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'
 export const DEFAULT_CONFIG = {
   base_branch: 'main',
   spec_glob: 'specs/*.md',
-  // 合否を決めるファイル。エージェントは変えられない。
+  // Files that decide pass/fail. Agents cannot change them.
   protected_paths: ['.koba/config.json', '.koba/verify.sh', '.claude/settings.json'],
   implementer_denied_paths: ['specs/**'],
-  // 元に戻しにくい変更。ブランチの中では自由に変えてよく、マージの前に人の承認を待つ。
+  // Hard-to-undo changes. Free inside the branch; they wait for human approval before the merge.
   human_review_paths: [],
   verify_exempt: ['**/*.md', '.koba/log/**', '.koba/evidence/**'],
   max_stop_blocks: 3,
@@ -33,14 +33,14 @@ export function projectDir(input = {}) {
   return process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
 }
 
-// .koba/config.json がないプロジェクトは koba の対象外（null を返す）。
+// A project without .koba/config.json is outside koba's scope (returns null).
 export function loadConfig(dir) {
   const file = join(dir, '.koba', 'config.json');
   if (!existsSync(file)) return null;
   return { ...DEFAULT_CONFIG, ...JSON.parse(readFileSync(file, 'utf8')) };
 }
 
-// `**` は階層をまたぎ、`*` は 1 階層の中だけに一致する。
+// `**` crosses directory levels; `*` matches within one level only.
 export function globToRegExp(glob) {
   let re = '';
   for (let i = 0; i < glob.length; i++) {
@@ -70,7 +70,7 @@ export function matchesAny(path, globs = []) {
   return globs.some((g) => globToRegExp(g).test(path));
 }
 
-// プロジェクトの外のパスは null。
+// Paths outside the project give null.
 export function toRelative(dir, filePath) {
   const rel = relative(dir, resolve(dir, filePath));
   if (rel.startsWith('..') || rel === '') return null;
@@ -89,9 +89,9 @@ export function tryGit(dir, args) {
   }
 }
 
-// コミットされていないファイル（.koba/run/ を除く）。
+// Uncommitted files (excluding .koba/run/).
 function uncommittedFiles(dir) {
-  // tryGit は前後の空白を削るので使わない（先頭の状態欄が空白のとき、パスの 1 文字目が欠ける）。
+  // Do not use tryGit: it trims surrounding whitespace (when the leading status column is a space, the first character of the path is lost).
   let out;
   try {
     out = git(dir, ['status', '--porcelain=v1', '-uall', '-z']);
@@ -103,27 +103,27 @@ function uncommittedFiles(dir) {
   for (let i = 0; i < parts.length; i++) {
     const status = parts[i].slice(0, 2);
     const path = parts[i].slice(3);
-    if (status[0] === 'R' || status[0] === 'C') i++; // 改名元のパスが続く
+    if (status[0] === 'R' || status[0] === 'C') i++; // the rename source path follows
     if (!path.startsWith('.koba/run/')) files.push(path);
   }
   return files;
 }
 
-// コミットされていない変更のうち、検証の対象になるファイル。
+// Among uncommitted changes, the files subject to verification.
 export function pendingChanges(dir, config) {
   return uncommittedFiles(dir)
     .filter((p) => !matchesAny(p, config.verify_exempt))
     .sort();
 }
 
-// 基準のブランチから見て、このブランチで変わったファイル（コミット済みと未コミットの両方）。
+// Files changed on this branch relative to the base branch (both committed and uncommitted).
 export function branchChanges(dir, config) {
   const base = tryGit(dir, ['merge-base', 'HEAD', config.base_branch]);
   const committed = base ? git(dir, ['diff', '--name-only', '-z', base, 'HEAD']).split('\0').filter(Boolean) : [];
   return [...new Set([...committed, ...uncommittedFiles(dir)])].sort();
 }
 
-// 変わったファイルから、マージの前に人の承認が要るかを決める。
+// Decides from the changed files whether human approval is required before the merge.
 export function classifyRisk(files, config) {
   const reasons = [];
   for (const path of files) {
@@ -133,7 +133,7 @@ export function classifyRisk(files, config) {
   return { human_review: reasons.length > 0, reasons };
 }
 
-// 変更の内容から作る指紋。検証した時点の状態と、今の状態が同じかを比べる。
+// A fingerprint made from the content of the changes. Used to compare the state at verification time with the current state.
 export function fingerprint(dir, files) {
   const hash = createHash('sha256');
   for (const f of files) {
@@ -168,14 +168,14 @@ export function writeJson(file, value) {
   writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
 }
 
-// 使った koba の版。タグがあればタグ、なければコミット。未コミットの変更があれば -dirty が付く。
+// The koba version in use. The tag if there is one, otherwise the commit. -dirty is appended when there are uncommitted changes.
 export function kobaVersion() {
   const manifest = readJson(join(PLUGIN_ROOT, '.claude-plugin', 'plugin.json'), {});
   let rev = 'unknown';
   try {
     rev = git(PLUGIN_ROOT, ['describe', '--tags', '--always', '--dirty']).trim();
   } catch {
-    // git の管理外に置かれた場合は manifest の版だけを返す
+    // when placed outside git, return only the manifest version
   }
   return { version: manifest.version || 'unknown', rev };
 }

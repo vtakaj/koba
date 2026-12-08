@@ -1,63 +1,63 @@
 ---
 name: verify
-description: 機械の検証を実行し、検証役に受け入れ基準と証拠を照合させて、人が見る証拠のページを作る。「検証して」「証拠を作って」と言われたとき、implement の途中で使う。
-argument-hint: "[仕様の ID]"
+description: Runs the machine verification, has the verifier cross-check the acceptance criteria against the evidence, and creates the evidence page that a human reads. Use when told "verify this" or "create the evidence" (Japanese, e.g. 「検証して」「証拠を作って」), or partway through implement.
+argument-hint: "[spec ID]"
 ---
 
-# verify — 検証して、証拠のページを作る
+# verify — verify, and create the evidence page
 
-## 手順
+## Steps
 
-1. `koba-verify NNN` を実行する。`koba-verify` は 1 回の Bash で単独で実行する（`;`、`&&`、パイプ、リダイレクト、`cd` を付けない）。ブラウザを使う検証はサンドボックスの外でしか動かず、他のコマンドとまとめると、全体がサンドボックスの中で実行されて落ちる。結果は、別のコマンドで `.koba/evidence/NNN/result.json` と `verify.log` を読む。プロジェクトの `.koba/verify.sh` が走り、`.koba/evidence/NNN/` に `verify.log` と `result.json` が残る。不合格ならここで終わり、失敗の箇所を報告する。
-2. `koba:verifier` に、仕様のファイルのパスと証拠のフォルダのパスを渡す。実装の経緯や、実装役の報告は渡さない。
-3. 検証役の返事をもとに、`.koba/evidence/NNN/report.md` を次の形で書く。
-4. 検証役の総合の判定を、`.koba/evidence/NNN/verdict.json` に書く。`head` は `git rev-parse HEAD` の値。`koba-merge` は、この判定が `pass` で、かつ `head` の後に検証の対象になる変更がないことを確かめる。
+1. Run `koba-verify NNN`. Run `koba-verify` alone in a single Bash call (no `;`, `&&`, pipe, redirect, or `cd`). Verification that uses a browser only works outside the sandbox, and when it is combined with other commands the whole thing runs inside the sandbox and fails. Read the result with a separate command, from `.koba/evidence/NNN/result.json` and `verify.log`. The project's `.koba/verify.sh` runs, and `verify.log` and `result.json` are left in `.koba/evidence/NNN/`. If it fails, end here and report the failing part.
+2. Pass `koba:verifier` the path of the spec file and the path of the evidence folder. Do not pass how the implementation went or the implementer's report.
+3. Based on the verifier's reply, write `.koba/evidence/NNN/report.md` in the format below.
+4. Write the verifier's overall verdict to `.koba/evidence/NNN/verdict.json`. `head` is the value of `git rev-parse HEAD`. `koba-merge` checks that this verdict is `pass` and that no change subject to verification was made after `head`.
 
    ```json
-   { "spec": "NNN", "verdict": "pass", "head": "<コミットの ID>", "at": "2026-01-01T00:00:00Z" }
+   { "spec": "NNN", "verdict": "pass", "head": "<commit ID>", "at": "2026-01-01T00:00:00Z" }
    ```
 
-   `verdict` は、検証役が「通す」なら `pass`、「差し戻す」なら `reject`。検証役の返事と違う値を書かない。
+   `verdict` is `pass` if the verifier says "pass", and `reject` if it says "reject". Do not write a value different from the verifier's reply.
 
-## 証拠のページの形
+## Format of the evidence page
 
 ```markdown
-# 証拠: 仕様 NNN 短い説明
+# Evidence: spec NNN short description
 
-- 検証: 合格／不合格（koba-verify の終了コード）
-- 検証役の判定: 通す／差し戻す
-- 人の承認: 要る／要らない（result.json の risk。要るときは、対象のファイルと理由）
-- koba の版: v0.2.0
-- 日時: 2026-01-01T00:00:00Z
+- Verification: passed / failed (exit code of koba-verify)
+- Verifier's verdict: pass / reject
+- Human approval: required / not required (risk in result.json. If required, the files concerned and the reason)
+- koba version: v0.2.0
+- Date and time: 2026-01-01T00:00:00Z
 
-## 受け入れ基準の照合
+## Cross-check of acceptance criteria
 
-| ID | 基準 | 確かめたもの | 判定 | 根拠 |
+| ID | Criterion | What was checked | Verdict | Basis |
 |---|---|---|---|---|
-| AC-1 | … | テスト名 | 満たす／満たさない／確かめられない | ログの行、スクリーンショットのファイル名 |
+| AC-1 | … | Test name | met / not met / cannot verify | Log line, screenshot file name |
 
-## 触ったファイル
+## Files touched
 
-- 追加・変更・削除したファイルの一覧（result.json の changed_files）
-- 仕様にない変更：あり／なし（あれば内容）
-- テストや検証の設定の変更：あり／なし（あれば内容）
+- List of files added, changed, or deleted (changed_files in result.json)
+- Changes not in the spec: yes / no (if yes, what)
+- Changes to tests or verification settings: yes / no (if yes, what)
 
-## スクリーンショット
+## Screenshots
 
-![説明](ファイル名.png)
+![description](file-name.png)
 
-## 検証役の指摘
+## Verifier's findings
 
-- 弱いテスト（期待値を確かめていない、など）
-- 証拠では確かめられなかった点
+- Weak tests (not checking an expected value, and so on)
+- Points that could not be checked from the evidence
 
-## 人に確かめてほしいこと
+## Things for a human to check
 
-- 機械では判定できない点（見た目、言葉づかい、など）
+- Points a machine cannot judge (appearance, wording, and so on)
 ```
 
-## 守ること
+## Rules
 
-- 判定は 3 つのどれかにする。証拠がないものを「満たす」にしない。
-- 表は検証役の返事どおりに書く。検証役の指摘を、このスキルを実行する側の判断で消さない。
-- スクリーンショットがあれば、必ずページに載せる。
+- The verdict is one of the three. Do not mark something "met" without evidence.
+- Write the table exactly as the verifier replied. Do not remove the verifier's findings on the judgment of whoever runs this skill.
+- If there are screenshots, always put them on the page.

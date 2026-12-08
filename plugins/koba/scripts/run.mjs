@@ -1,10 +1,10 @@
-// koba-run <仕様の ID> [--dry-run]
-// 承認済みの仕様 1 件を、専用の worktree の中で、人のいない Claude Code に流す。
-// - 編集は worktree の中だけ。シェルの許可と禁止は .claude/settings.json のルールで決まる
-// - 確認が要る操作は、待たずに拒否される（--permission-prompts none）
-// - koba-verify の許可は、起動する側が渡す（--allowedTools）。信頼の確認をしていないフォルダでは、
-//   リポジトリの .claude/settings.json の allow は無視されるため（記録 2026-12-08-05）
-// --dry-run は worktree と準備までを行い、Claude Code は起動しない。
+// koba-run <spec ID> [--dry-run]
+// Runs one approved spec through an unattended Claude Code, inside its own worktree.
+// - Edits stay inside the worktree. What the shell may and may not do is set by the rules in .claude/settings.json
+// - Operations that need confirmation are refused without waiting (--permission-prompts none)
+// - Permission for koba-verify is passed by the launcher (--allowedTools), because in a folder that has not been
+//   trusted, the allow rules in the repository's .claude/settings.json are ignored (record 2026-12-08-05)
+// --dry-run creates the worktree and runs the setup, but does not start Claude Code.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -20,19 +20,19 @@ function fail(message) {
 }
 
 const top = tryGit(process.cwd(), ['rev-parse', '--show-toplevel']);
-if (!top) fail('git のリポジトリの中で実行してください。');
+if (!top) fail('run this inside a git repository.');
 const config = loadConfig(top);
-if (!config) fail('.koba/config.json がありません。');
-if (!specId) fail('使い方: koba-run <仕様の ID> [--dry-run]');
+if (!config) fail('.koba/config.json not found.');
+if (!specId) fail('usage: koba-run <spec ID> [--dry-run]');
 
 const specFile = readdirSync(join(top, 'specs')).find((f) => f.startsWith(`${specId}-`) && f.endsWith('.md'));
-if (!specFile) fail(`specs/${specId}-*.md が見つかりません。`);
+if (!specFile) fail(`specs/${specId}-*.md not found.`);
 
-// 承認は、基準のブランチにコミットされた仕様で確かめる（作業中の書き換えは見ない）。
+// Approval is checked on the spec committed to the base branch (uncommitted rewrites are not looked at).
 const committed = tryGit(top, ['show', `${config.base_branch}:specs/${specFile}`]);
-if (committed === null) fail(`specs/${specFile} が ${config.base_branch} にコミットされていません。`);
+if (committed === null) fail(`specs/${specFile} is not committed to ${config.base_branch}.`);
 if (!/^status:\s*approved\b/m.test(/^---\n([\s\S]*?)\n---/.exec(committed)?.[1] ?? '')) {
-  fail(`specs/${specFile} は承認されていません（status: approved にしてコミットしてください）。`);
+  fail(`specs/${specFile} is not approved (set status: approved and commit it).`);
 }
 
 const branch = `koba/${specFile.replace(/\.md$/, '')}`;
@@ -42,15 +42,15 @@ if (!existsSync(worktree)) {
   const exists = tryGit(top, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]) !== null;
   git(top, ['worktree', 'add', '-q', ...(exists ? [worktree, branch] : ['-b', branch, worktree, config.base_branch])]);
 }
-console.log(`koba-run: worktree ${worktree}（ブランチ ${branch}）`);
+console.log(`koba-run: worktree ${worktree} (branch ${branch})`);
 
 const setup = join(worktree, '.koba', 'setup.sh');
 if (existsSync(setup)) {
   const r = spawnSync('bash', [setup], { cwd: worktree, stdio: 'inherit', env: { ...process.env, KOBA_MAIN_DIR: top } });
-  if (r.status !== 0) fail('.koba/setup.sh が失敗しました。');
+  if (r.status !== 0) fail('.koba/setup.sh failed.');
 }
 if (dryRun) {
-  console.log('koba-run: --dry-run のため、Claude Code は起動しません。');
+  console.log('koba-run: --dry-run, so Claude Code is not started.');
   process.exit(0);
 }
 
@@ -61,7 +61,7 @@ const run = spawnSync(
   { cwd: worktree, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] },
 );
 
-// 1 件にかかった時間と費用を証拠に残す（基盤の改善を測る材料）。
+// Keep the time and cost of the run in the evidence (input for measuring improvements to the foundation).
 let summary = {};
 try {
   summary = JSON.parse(run.stdout);
@@ -76,6 +76,6 @@ if (typeof text === 'string') writeFileSync(join(evidenceDir, 'run.md'), text + 
 
 console.log(typeof text === 'string' ? text : run.stdout);
 const merge = existsSync(join(evidenceDir, 'merge.json')) ? JSON.parse(readFileSync(join(evidenceDir, 'merge.json'), 'utf8')) : null;
-console.log(`\nkoba-run: 終了コード ${run.status}、マージの判定 ${merge ? merge.decision : 'なし'}`);
-console.log(`証拠: ${join(evidenceDir, 'report.md')}`);
+console.log(`\nkoba-run: exit code ${run.status}, merge decision ${merge ? merge.decision : 'none'}`);
+console.log(`Evidence: ${join(evidenceDir, 'report.md')}`);
 process.exit(run.status ?? 1);

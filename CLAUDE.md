@@ -1,42 +1,48 @@
-# koba — 作業の決まり
+# koba — working rules
 
-koba はソフトウェアファクトリの基盤。Claude Code のプラグインとして作り、アプリのリポジトリ（最初は kotonoha）から読み込んで使う。
+koba is the foundation for a software factory. It is built as a Claude Code plugin and loaded from an app's repository (kotonoha first).
 
-## 何をここに置くか
+## What goes here
 
-- どのアプリにも通じる仕組みだけを置く（1 周の流れ、hook、証拠の形式、記録の書式）
-- アプリ固有のもの（仕様、検証の中身、lint の設定、止まった理由の記録）は、アプリのリポジトリに置く
+- Only mechanisms that apply to any app (the flow of one cycle, hooks, the evidence format, the record format)
+- App-specific things (specs, what the verification runs, lint settings, records of why work stopped) go in the app's repository
 
-## 設計の原則
+## Design principles
 
-- 人に確認を求める仕組みを入れない。hook が返すのは禁止だけ。選択肢は「やってよい」「できない」「記録して止まる」
-- 線は、操作の種類ではなく、戻せるかどうかで引く。作業ブランチの中は自由、main に入る時点に関門
-- 利用者の個人の設定（グローバルの CLAUDE.md など）を前提にしない。ファクトリとしてどうあるべきかで決める
-- 合否と関門の判定は、エージェントの報告ではなく、コマンドの終了コードと記録されたファイルで行う
+- Do not add mechanisms that ask a human to confirm. Hooks return only "deny". The choices are "allowed", "not possible", and "record and stop"
+- Draw the line by whether something can be undone, not by the kind of operation. Inside a work branch anything goes; the gate is at the point of entering main
+- Do not assume a user's personal settings (a global CLAUDE.md and so on). Decide by what a factory should be
+- Pass/fail and gate decisions are made from command exit codes and recorded files, not from an agent's report
 
-## 変更の決まり
+## Rules for changes
 
-- 変更の理由は、アプリ側の記録（`.koba/log/`）に基づく。推測で仕組みを足さない
-- 変更したら `scripts/check.sh` を通す
-- `CHANGELOG.md` に、元になった記録の ID を書く
-- 判定を緩める変更と、その判定を受ける側の変更を、同じコミットに入れない
-- 直す方法は、hook や lint で止める → 検証の手順を足す → skill の文を直す、の順で選ぶ
-- 版は `plugins/koba/.claude-plugin/plugin.json` の `version` と git のタグ（`v0.1.0`）をそろえる
+- The reason for a change is based on the app's records (`.koba/log/`). Do not add mechanisms on a guess
+- After a change, make `scripts/check.sh` pass
+- Write the ID of the originating record in `CHANGELOG.md`
+- Do not put a change that loosens a check and a change to the thing being checked in the same commit
+- Choose the fix in this order: stop it with a hook or lint → add a verification step → fix the wording of a skill
+- Keep the `version` in `plugins/koba/.claude-plugin/plugin.json` and the git tag (`v0.1.0`) the same
 
-## 構成
+## Language
 
-| 場所 | 中身 |
+- Write repository content (code comments, docs, specs, records, commit messages) in English
+- User-facing docs also have a Japanese version (`*.ja.md`). Keep it in sync with the English one
+- Reply to a person in that person's language
+
+## Layout
+
+| Place | Contents |
 |---|---|
-| `plugins/koba/skills/` | spec、implement、verify、record、retro |
-| `plugins/koba/agents/` | implementer（実装役）、verifier（検証役） |
-| `plugins/koba/hooks/hooks.json` | 編集の前の禁止（guard）、終了の前の確認（stop-gate） |
-| `plugins/koba/scripts/` | hook とコマンドの本体（Node） |
-| `plugins/koba/bin/` | `koba-run`、`koba-verify`、`koba-merge`、`koba-init` |
-| `plugins/koba/templates/` | アプリ側に置く雛形 |
-| `tests/` | hook とコマンドのテスト |
+| `plugins/koba/skills/` | spec, implement, verify, record, retro |
+| `plugins/koba/agents/` | implementer, verifier |
+| `plugins/koba/hooks/hooks.json` | the deny before an edit (guard), the check before finishing (stop-gate) |
+| `plugins/koba/scripts/` | the hooks and commands themselves (Node) |
+| `plugins/koba/bin/` | `koba-run`, `koba-verify`, `koba-merge`, `koba-init` |
+| `plugins/koba/templates/` | templates placed in the app |
+| `tests/` | tests for the hooks and commands |
 
-## 知っている制約
+## Known constraints
 
-- hook が見ているのは Edit と Write だけ。シェルでの書き換えは止められない
-- hook とコマンドは Node で動く
-- Claude Code の仕様は公式ドキュメント（https://code.claude.com/docs/en/plugins-reference ほか）で確かめてから書く
+- The hook only sees Edit and Write. It cannot stop rewrites done through the shell
+- The hooks and commands run on Node
+- Check the Claude Code specification in the official documentation (https://code.claude.com/docs/en/plugins-reference and others) before writing

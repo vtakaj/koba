@@ -1,37 +1,37 @@
 ---
 name: retro
-description: たまった記録（.koba/log/）を読んで分類し、基盤 koba への変更案をまとめる。「振り返りをして」「koba の改善案を出して」と言われたとき、同じ種類の記録が 2 件たまったときに使う。
+description: Reads and classifies the accumulated records (.koba/log/) and puts together proposed changes to the koba foundation. Use when told "do a retrospective" or "propose improvements to koba" (Japanese, e.g. 「振り返りをして」「koba の改善案を出して」), or when 2 records of the same kind have accumulated.
 ---
 
-# retro — 記録から koba の改善案を作る
+# retro — turn records into improvement proposals for koba
 
-## 手順
+## Steps
 
-1. `.koba/log/` の記録のうち、`status: open` のものを読む。
-2. `category` と `where`（どの段で起きたか）で数える。次の数も出す。
-   - 仕様 1 件あたりの `stopped`、`human_fix`、`escaped` の件数
-   - 同じ原因が 2 回以上起きたもの
-   - `.koba/evidence/*/merge.json` から：`would_auto` が true の件数、そのうち人が差し戻した件数（自動マージを入れる時期の判断に使う）
-   - `.koba/evidence/*/run.json` から：1 件あたりの時間と費用
-3. 変更案を作る。直す方法は、次の順で上から選ぶ。
-   1. hook や lint で、起きたその場で止める
-   2. 検証の手順や判定の規則を足す
-   3. skill や雛形の文を直す
-4. 変更案ごとに、次を書く。
-   - 元になった記録の ID
-   - koba のどのファイルをどう変えるか
-   - 直ったことを、次の作業項目のどの数で確かめるか
-5. `アプリ固有` の記録は、koba には戻さない。アプリ側の CLAUDE.md や lint に入れる案として分けて出す。
-6. 利用者に一覧で見せる。koba への変更は、利用者が承認したものだけを koba のリポジトリで行う。
+1. Read the records in `.koba/log/` that are `status: open`.
+2. Count them by `category` and `where` (the stage where it happened). Also produce these numbers.
+   - The number of `stopped`, `human_fix`, and `escaped` per spec
+   - Causes that occurred 2 or more times
+   - From `.koba/evidence/*/merge.json`: the number with `would_auto` true, and how many of those a human rejected (used to judge when to turn on auto-merge)
+   - From `.koba/evidence/*/run.json`: time and cost per item
+3. Create the proposed changes. Choose the fix from the top of this order.
+   1. Stop it on the spot with a hook or lint
+   2. Add a verification step or a decision rule
+   3. Fix the wording of a skill or template
+4. For each proposed change, write the following.
+   - The ID of the originating record
+   - Which koba file to change and how
+   - Which number in the next work item will confirm that it is fixed
+5. `app-specific` records are not fed back to koba. Present them separately, as proposals for the app's CLAUDE.md or lint.
+6. Show the user the list. Changes to koba are made in the koba repository only for those the user approved.
 
-## koba を変えるとき
+## When changing koba
 
-- 変更は koba のリポジトリでコミットし、`CHANGELOG.md` に元になった記録の ID を書く。
-- 判定を緩める変更（検証を減らす、止める条件を外す）と、その判定を受ける側の変更を、同じコミットに入れない。
-- 変更したら、記録の `status` を `merged` にして、koba の版を書き足す。採用しなかったものは `rejected` にして理由を書く。
+- Commit the change in the koba repository, and write the ID of the originating record in `CHANGELOG.md`.
+- Do not put a change that loosens a check (reducing verification, removing a stop condition) and a change to the thing being checked in the same commit.
+- After the change, set the record's `status` to `merged` and add the koba version. Set those not adopted to `rejected` and write the reason.
 
-## 方針を見直す目安
+## Signs that the approach needs rethinking
 
-- koba を直した後も、同じ category の記録が 3 件続く → 文で直すのをやめ、hook か設計で止める方法に変える
-- 記録の大半が `アプリ固有` → 基盤とアプリを分けている意味を見直す
-- 記録がつけられていない → 書式の欄を減らす
+- Even after fixing koba, 3 records of the same category follow → stop fixing with wording, and switch to stopping it with a hook or by design
+- Most records are `app-specific` → rethink the point of separating the foundation from the app
+- Records are not being written → reduce the fields in the format

@@ -1,23 +1,34 @@
-# 変更の記録
+# Changelog
 
-各項目に、元になった記録（アプリ側の `.koba/log/` の ID）を書く。
+Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
-## v0.2.0（2026-12-08）
+## Unreleased
 
-人がその場にいない前提に作り直した（kotonoha の記録 2026-12-08-01、2026-12-08-02）。
+Changed the base language to English (the owner's decision; no record ID).
 
-- 編集前の hook から「人に確認する」をなくした。返すのは禁止だけ
-- 元に戻しにくい変更は、編集の時点では止めない。`koba-verify` が「人の承認が要るか」を分類し、マージの関門で待つ
-- マージの関門 `koba-merge` を追加。検証のやり直し、検証役の判定、判定の後の変更の有無、リスクの分類を確かめる。自動マージは最初は切ってあり、「入れていたら通っていたか」を証拠に残す
-- 1 件を worktree の中で流す `koba-run` を追加。確認が要る操作は、待たずに拒否される
-- 雛形に `.claude/settings.json` を追加。サンドボックスを有効にして外に出る抜け道を閉じ、その中ではシェルを広く許可する。`git merge`、main への push、強制 push、`koba-merge --approve` は禁止
-- 合否を決めるファイル（検証の設定、`.claude/settings.json`）は、どの役も変えられない
+- Repository content (docs, skills, agents, templates, code comments, console and error messages, test names, commit messages written by `koba-merge`) is now in English. The `blockers` and `waiting_for` text in `merge.json` is English too
+- Added `README.ja.md`, the Japanese version of the README
+- Added a language policy to `CLAUDE.md` and the `CLAUDE.fragment.md` template
+- Renamed the `where` values in records: 仕様 → `spec`, 実装 → `implement`, 検証 → `verify`, 証拠 → `evidence`, コミット → `commit`, その他 → `other`
+- Renamed the `category` values in records: 指示不足 → `instructions`, 検証不足 → `verification`, 境界違反 → `boundary`, 環境 → `environment`, アプリ固有 → `app-specific`
+- Section headings in the record, spec, and evidence page templates are now in English
 
-## v0.1.0（2026-12-08）
+## v0.2.0 (2026-12-08)
 
-最初の版（コミットされていない）。
+Rebuilt on the assumption that no human is present (kotonoha records 2026-12-08-01, 2026-12-08-02).
 
-- skill：spec、implement、verify、record、retro
-- 役：implementer（実装役）、verifier（検証役）
-- hook：guard、stop-gate
-- コマンド：`koba-verify`、`koba-init`
+- Removed "ask a human to confirm" from the pre-edit hook. It returns only "deny"
+- Hard-to-undo changes are not stopped at edit time. `koba-verify` classifies "is human approval required", and the merge gate waits
+- Added the merge gate `koba-merge`. It checks the re-run of verification, the verifier's verdict, whether anything changed after the verdict, and the risk classification. Auto-merge starts off, and "would it have passed if it had been on" is kept in the evidence
+- Added `koba-run`, which runs one item inside a worktree. Operations that need confirmation are refused without waiting
+- Added `.claude/settings.json` to the templates. It enables the sandbox, closes the way out of it, and allows the shell broadly inside it. `git merge`, pushing to main, force-pushing, and `koba-merge --approve` are denied
+- No role can change the files that decide pass/fail (the verification settings, `.claude/settings.json`)
+
+## v0.1.0 (2026-12-08)
+
+The first version (not committed).
+
+- Skills: spec, implement, verify, record, retro
+- Roles: implementer, verifier
+- Hooks: guard, stop-gate
+- Commands: `koba-verify`, `koba-init`

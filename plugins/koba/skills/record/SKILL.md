@@ -1,37 +1,37 @@
 ---
 name: record
-description: 作業の途中で起きた「止まった」「人が直した」「検証をすり抜けた」を 1 件 1 ファイルで記録する。エージェントが人に判断を上げるとき、人が手で直したとき、検証を通った後に不具合が見つかったときに使う。
+description: Records each "stopped", "a human fixed it", or "slipped past verification" that happens during work, one file per case. Use when an agent escalates a decision to a human, when a human fixed something by hand, or when a defect is found after verification passed. Japanese triggers include 「止まった理由を記録して」「人が直した」「検証をすり抜けた」.
 ---
 
-# record — 止まった理由を記録する
+# record — record why work stopped
 
-基盤（koba）を改善する材料は、この記録だけ。起きたらその場で書く。
+These records are the only input for improving the foundation (koba). Write one on the spot when it happens.
 
-## いつ書くか
+## When to write
 
-| kind | きっかけ |
+| kind | Trigger |
 |---|---|
-| `stopped` | エージェントが進められず、人に上げた（3 回直しても通らない、仕様が足りない、hook に止められた） |
-| `human_fix` | 人が手で直した、または人が指示を足して直させた |
-| `escaped` | 検証を通った後に、人が不具合や仕様との違いを見つけた |
+| `stopped` | The agent could not proceed and escalated to a human (does not pass after 3 fixes, the spec is missing something, a hook stopped it) |
+| `human_fix` | A human fixed it by hand, or added instructions to have it fixed |
+| `escaped` | After verification passed, a human found a defect or a difference from the spec |
 
-## 手順
+## Steps
 
-1. `.koba/log/_template.md` を写して、`.koba/log/YYYY-MM-DD-NN.md` を作る（NN はその日の連番）。
-2. 各欄を埋める。`factory_version` は、直近の `.koba/evidence/*/result.json` の `koba.rev` を使う。
-3. `category` を 1 つ選ぶ。
+1. Copy `.koba/log/_template.md` to create `.koba/log/YYYY-MM-DD-NN.md` (NN is the sequence number for that day).
+2. Fill in each field. For `factory_version`, use `koba.rev` from the most recent `.koba/evidence/*/result.json`.
+3. Choose one `category`.
 
-   | category | 意味 | koba で直す場所 |
+   | category | Meaning | Where to fix in koba |
    |---|---|---|
-   | 指示不足 | やり方や前提が伝わっていなかった | skill、雛形 |
-   | 検証不足 | 検証が弱くて通ってしまった、または確かめる手段がなかった | 検証の手順、判定の規則 |
-   | 境界違反 | 触ってはいけないものを触った、決まりを破った | hook、lint |
-   | 環境 | 道具や権限、実行環境の問題 | hook、コマンド、雛形 |
-   | アプリ固有 | このアプリだけの事情 | koba には戻さない |
+   | `instructions` | The way of working or an assumption was not communicated | Skills, templates |
+   | `verification` | Verification was weak and let it through, or there was no means to check | Verification steps, decision rules |
+   | `boundary` | Something that must not be touched was touched, or a rule was broken | Hooks, lint |
+   | `environment` | A problem with tools, permissions, or the runtime environment | Hooks, commands, templates |
+   | `app-specific` | Circumstances of this app only | Not fed back to koba |
 
-4. `proposal` には、koba をどう変えれば次は起きないかを 1 文で書く。思いつかなければ空欄でよい。
+4. Under `Proposal`, write in one sentence how to change koba so that it does not happen again. If nothing comes to mind, it may be left blank.
 
-## 守ること
+## Rules
 
-- 事実（何が起きたか、人が何をしたか）と、提案を分けて書く。
-- 記録を理由に、その場で koba を直さない。直すのは `/koba:retro` を通してから。
+- Write the facts (what happened, what the human did) separately from the proposal.
+- Do not fix koba on the spot because of a record. Fixes go through `/koba:retro` first.
