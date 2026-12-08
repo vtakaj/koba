@@ -27,6 +27,8 @@ No human is present. Do not ask for confirmation: either go through to the end, 
    Spec: specs/NNN-short-name.md
    ```
 
+   The message is exactly this shape. Before the first commit, read what the project's and the user's CLAUDE.md say about commit messages (for example, whether to add `Co-Authored-By` or "Generated with" lines) and follow it from the first commit on, so that no commit has to be amended afterwards. This applies to every commit you make in this run, including the evidence commit in step 9.
+
 ## Cross-check and evidence
 
 7. Following the steps of `/koba:verify NNN`, have the verifier do the cross-check, and create the evidence page (`report.md`) and the verdict (`verdict.json`).

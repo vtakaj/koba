@@ -183,7 +183,7 @@ if (online) {
   if (decision.decision === 'waiting') {
     console.log(`koba-merge: conditions met. Waiting for human approval (${decision.waiting_for}).`);
     if (reasons) console.log(reasons);
-    console.log(`Pull request: ${url}\nApprove: merge the pull request (or: koba-merge ${specId} --approve)\nReject: koba-merge ${specId} --reject <reason>`);
+    console.log(`Pull request: ${url}\nApprove: merge the pull request, then run koba-sync (or: koba-merge ${specId} --approve, which does both)\nReject: koba-merge ${specId} --reject <reason>`);
     process.exit(3);
   }
 

@@ -172,6 +172,7 @@ test('verify: keeps the result, the evidence, and the koba version', () => {
   const result = readJson(dir, '.koba/evidence/007/result.json');
   assert.equal(result.ok, true);
   assert.deepEqual(result.changed_files, ['src/app.ts']);
+  assert.deepEqual(result.uncommitted, ['src/app.ts'], 'what was verified beyond the head commit is named');
   assert.ok(result.koba.version);
   assert.equal(readFileSync(join(dir, '.koba/evidence/007/proof.txt'), 'utf8').trim(), 'ok');
 });
@@ -423,6 +424,36 @@ test('run: brings the local main up to date from the remote and removes worktree
   assert.ok(existsSync(join(dir, 'src/app.ts')), 'main was fast-forwarded');
   assert.ok(!existsSync(worktree), 'the finished worktree is removed');
   assert.equal(main('branch', '--list', 'koba/002-approved').trim(), '');
+});
+
+test('sync: after a merge on the remote, updates main and removes the finished worktree and branch, from either checkout', () => {
+  const { dir, worktree, main } = makeRemoteProject();
+  const gh = fakeGh();
+  assert.equal(node('merge.mjs', worktree, ['002'], { env: gh.env }).status, 3);
+  const before = node('sync.mjs', dir);
+  assert.equal(before.status, 0, before.stdout + before.stderr);
+  assert.ok(existsSync(worktree), 'work that is not merged stays');
+  gitIn(worktree)('push', '-q', 'origin', 'HEAD:main'); // the human merges the pull request on the remote
+  const r = node('sync.mjs', worktree); // run from inside the worktree that is about to go
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(existsSync(join(dir, 'src/app.ts')), 'main was fast-forwarded');
+  assert.ok(!existsSync(worktree), 'the finished worktree is removed');
+  assert.equal(main('branch', '--list', 'koba/002-approved').trim(), '');
+  assert.match(r.stdout, /1 finished branch removed/);
+});
+
+test('sync: keeps a worktree with uncommitted changes, and refuses when the local main went around the remote', () => {
+  const { dir, worktree, main } = makeRemoteProject();
+  gitIn(worktree)('push', '-q', 'origin', 'HEAD:main');
+  write(worktree, 'scratch.txt', 'not committed\n');
+  assert.equal(node('sync.mjs', dir).status, 0);
+  assert.ok(existsSync(worktree), 'uncommitted work is never removed');
+  write(dir, 'note.txt', 'direct commit\n');
+  main('add', '-A');
+  main('commit', '-q', '-m', 'direct');
+  const r = node('sync.mjs', dir);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /through pull requests/);
 });
 
 test('run: refuses to start when the local main has commits that did not go through the remote', () => {

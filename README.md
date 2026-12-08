@@ -115,7 +115,11 @@ koba-merge 001 --approve
 koba-merge 001 --reject "reason"
 ```
 
-`--approve` merges the pull request and cleans up locally; `--reject` closes it and reopens the spec on the branch. A pull request merged on GitHub is cleaned up locally by the next `koba-run`.
+`--approve` merges the pull request and cleans up locally; `--reject` closes it and reopens the spec on the branch. After merging a pull request on GitHub, `koba-sync` brings the local side up to date: it fast-forwards the local main and removes the worktrees and local `koba/*` branches whose work is merged. The next `koba-run` does the same before it starts.
+
+```bash
+koba-sync
+```
 
 Without a remote (or with `KOBA_OFFLINE=1`), `koba-merge` is the only gate and merges locally.
 

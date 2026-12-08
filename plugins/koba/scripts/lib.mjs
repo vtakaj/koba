@@ -1,8 +1,8 @@
 // Code shared by the koba hooks and commands.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -109,6 +109,11 @@ function uncommittedFiles(dir) {
   return files;
 }
 
+// Uncommitted files, as a list (excluding .koba/run/).
+export function uncommitted(dir) {
+  return uncommittedFiles(dir).sort();
+}
+
 // Among uncommitted changes, the files subject to verification.
 export function pendingChanges(dir, config) {
   return uncommittedFiles(dir)
@@ -178,4 +183,50 @@ export function kobaVersion() {
     // when placed outside git, return only the manifest version
   }
   return { version: manifest.version || 'unknown', rev };
+}
+
+// Brings the local base branch up to date with the remote, and removes what is finished: worktrees and local
+// koba/ branches whose work is already in the base branch on the remote. Merges happen on the remote (a human
+// presses Merge on the pull request), so nothing local knows about them until this runs.
+// Throws an Error with a message for the human when the local state cannot follow the remote.
+export function syncWithRemote(top, config, log = () => {}) {
+  const fetched = spawnSync('git', ['fetch', '-q', '--prune', 'origin'], { cwd: top, encoding: 'utf8', timeout: 60000 });
+  if (fetched.status !== 0) {
+    throw new Error(`cannot reach the remote "origin". Set KOBA_OFFLINE=1 to run without it.\n${(fetched.stderr || '').trim()}`);
+  }
+  const remoteBase = `origin/${config.base_branch}`;
+  if (tryGit(top, ['rev-parse', '--verify', '--quiet', remoteBase]) === null) return { removed: [] };
+  if (tryGit(top, ['rev-parse', '--abbrev-ref', 'HEAD']) === config.base_branch) {
+    if (tryGit(top, ['merge-base', '--is-ancestor', 'HEAD', remoteBase]) === null) {
+      throw new Error(`the local ${config.base_branch} has commits that are not on ${remoteBase}. Changes reach ${config.base_branch} through pull requests: move them to a branch.`);
+    }
+    const ff = spawnSync('git', ['merge', '-q', '--ff-only', remoteBase], { cwd: top, encoding: 'utf8' });
+    if (ff.status !== 0) throw new Error(`could not bring the local ${config.base_branch} up to date with ${remoteBase}.\n${(ff.stderr || '').trim()}`);
+  }
+  const merged = (branch) => tryGit(top, ['merge-base', '--is-ancestor', branch, remoteBase]) !== null
+    && tryGit(top, ['rev-list', '--count', `${remoteBase}..${branch}`]) === '0';
+  const removed = [];
+  // Worktrees whose work is already in the base branch are finished: remove them and their local branches.
+  const root = join(dirname(top), `${basename(top)}.koba`);
+  for (const name of existsSync(root) ? readdirSync(root) : []) {
+    const wt = join(root, name);
+    const branch = tryGit(wt, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    if (!branch || !branch.startsWith('koba/') || tryGit(wt, ['status', '--porcelain']) !== '' || !merged(branch)) continue;
+    if (spawnSync('git', ['worktree', 'remove', wt], { cwd: top }).status === 0) {
+      spawnSync('git', ['branch', '-q', '-D', branch], { cwd: top });
+      removed.push(branch);
+      log(`removed the finished worktree ${wt} (${branch} is merged).`);
+    }
+  }
+  // Work branches left without a worktree, once merged, are finished too.
+  const current = tryGit(top, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  const checkedOut = (tryGit(top, ['worktree', 'list', '--porcelain']) ?? '').split('\n').filter((l) => l.startsWith('branch refs/heads/')).map((l) => l.slice('branch refs/heads/'.length));
+  for (const branch of (tryGit(top, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/koba/']) ?? '').split('\n').filter(Boolean)) {
+    if (branch === current || checkedOut.includes(branch) || !merged(branch)) continue;
+    if (spawnSync('git', ['branch', '-q', '-D', branch], { cwd: top }).status === 0) {
+      removed.push(branch);
+      log(`removed the merged branch ${branch}.`);
+    }
+  }
+  return { removed };
 }

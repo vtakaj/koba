@@ -10,7 +10,7 @@
 //   the work branch and opens a pull request. These need the browser, the keychain, and SSH keys, which the agent's
 //   sandbox does not have (record 2026-12-08-07). The merge itself happens on the remote
 // - With a remote, the base branch moves on the remote. Before starting, the local one is brought up to date and
-//   worktrees whose work is already merged are removed
+//   worktrees whose work is already merged are removed (the same thing koba-sync does on its own)
 // --dry-run runs the preflight, creates the worktree, and runs the setup, but does not start Claude Code.
 //
 // Exit codes  0: merged   3: waiting for human approval   1: conditions not met
@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PLUGIN_ROOT, git, kobaVersion, loadConfig, tryGit, writeJson } from './lib.mjs';
+import { PLUGIN_ROOT, git, kobaVersion, loadConfig, syncWithRemote, tryGit, writeJson } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -47,30 +47,10 @@ function preflight(message) {
   process.exit(2);
 }
 if (online) {
-  const fetched = spawnSync('git', ['fetch', '-q', '--prune', 'origin'], { cwd: top, encoding: 'utf8', timeout: 60000 });
-  if (fetched.status !== 0) {
-    preflight(`cannot reach the remote "origin". Set KOBA_OFFLINE=1 to run without it.\n${(fetched.stderr || '').trim()}`);
-  }
-  const remoteBase = `origin/${config.base_branch}`;
-  if (tryGit(top, ['rev-parse', '--abbrev-ref', 'HEAD']) === config.base_branch && tryGit(top, ['rev-parse', '--verify', '--quiet', remoteBase]) !== null) {
-    if (tryGit(top, ['merge-base', '--is-ancestor', 'HEAD', remoteBase]) === null) {
-      preflight(`the local ${config.base_branch} has commits that are not on ${remoteBase}. Changes reach ${config.base_branch} through pull requests: move them to a branch.`);
-    }
-    const ff = spawnSync('git', ['merge', '-q', '--ff-only', remoteBase], { cwd: top, encoding: 'utf8' });
-    if (ff.status !== 0) preflight(`could not bring the local ${config.base_branch} up to date with ${remoteBase}.\n${(ff.stderr || '').trim()}`);
-  }
-  // Worktrees whose work is already in the base branch are finished: remove them and their local branches.
-  const root = join(dirname(top), `${basename(top)}.koba`);
-  for (const name of existsSync(root) ? readdirSync(root) : []) {
-    const wt = join(root, name);
-    const wtBranch = tryGit(wt, ['rev-parse', '--abbrev-ref', 'HEAD']);
-    if (!wtBranch || !wtBranch.startsWith('koba/') || tryGit(wt, ['status', '--porcelain']) !== '') continue;
-    if (tryGit(top, ['merge-base', '--is-ancestor', wtBranch, remoteBase]) === null) continue;
-    if (tryGit(top, ['rev-list', '--count', `${remoteBase}..${wtBranch}`]) !== '0') continue;
-    if (spawnSync('git', ['worktree', 'remove', wt], { cwd: top }).status === 0) {
-      spawnSync('git', ['branch', '-q', '-D', wtBranch], { cwd: top });
-      console.log(`koba-run: removed the finished worktree ${wt} (${wtBranch} is merged).`);
-    }
+  try {
+    syncWithRemote(top, config, (line) => console.log(`koba-run: ${line}`));
+  } catch (e) {
+    preflight(e.message);
   }
 }
 

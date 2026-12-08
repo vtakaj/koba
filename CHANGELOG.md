@@ -2,6 +2,15 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.4.1 (2026-12-08)
+
+Retro after spec 003, the first cycle through the remote gate (kotonoha records 2026-12-08-10, 11, 12).
+
+- New `koba-sync`: after a pull request is merged on GitHub, it fast-forwards the local base branch and removes the worktrees and local `koba/*` branches whose work is merged. Until now only the next `koba-run` did this, so after the last spec of a session a human cleaned up by hand (record 10). `koba-run` and `koba-sync` share the code. Work with uncommitted changes, or not yet merged, is never removed
+- `koba-merge` names `koba-sync` when it stops to wait for a human
+- `result.json` gains `uncommitted`: the files that were part of the verified working tree but not of `head`. `head` alone was read as "the commit that was verified", which is wrong whenever verification runs before the commit (record 11). The verify skill asks for the code to be committed before the cross-check
+- The implement skill asks the agent to read the commit-message rules in CLAUDE.md before its first commit, instead of amending afterwards (record 12). This is an instruction, not an enforced rule
+
 ## v0.4.0 (2026-12-08)
 
 The merge gate moves to the remote, so that a pull request is where a human approves and main is protected by GitHub rather than by local rules (the owner's decision after spec 002; kotonoha record 2026-12-08-09).
