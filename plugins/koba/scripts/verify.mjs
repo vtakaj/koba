@@ -4,7 +4,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { branchChanges, classifyRisk, fingerprint, kobaVersion, loadConfig, pendingChanges, tryGit, writeJson } from './lib.mjs';
+import { branchChanges, classifyRisk, fingerprint, kobaVersion, loadConfig, pendingChanges, tryGit, uncommitted, writeJson } from './lib.mjs';
 
 const dir = process.cwd();
 const config = loadConfig(dir);
@@ -43,7 +43,10 @@ const result = {
   duration_ms: Date.now() - startedAt.getTime(),
   koba: kobaVersion(),
   branch: tryGit(dir, ['rev-parse', '--abbrev-ref', 'HEAD']),
+  // What was verified is the working tree: `head` plus `uncommitted`. When `uncommitted` is empty, `head` alone
+  // names it. `head` can never be the commit that stores this file (record 2026-12-08-11).
   head: tryGit(dir, ['rev-parse', 'HEAD']),
+  uncommitted: uncommitted(dir).filter((p) => !p.startsWith('.koba/evidence/')),
   changed_files: changed,
   risk,
 };

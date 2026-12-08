@@ -115,7 +115,11 @@ koba-merge 001 --approve
 koba-merge 001 --reject "理由"
 ```
 
-`--approve` は PR をマージして、ローカルを片付ける。`--reject` は PR を閉じて、ブランチの上で仕様を承認済みに戻す。GitHub でマージした PR の片付けは、次の `koba-run` が行う。
+`--approve` は PR をマージして、ローカルを片付ける。`--reject` は PR を閉じて、ブランチの上で仕様を承認済みに戻す。GitHub で PR をマージしたあとは、`koba-sync` でローカルを追随させる。ローカルの main を進め、マージ済みの worktree とローカルの `koba/*` ブランチを消す。次の `koba-run` も、始める前に同じことを行う。
+
+```bash
+koba-sync
+```
 
 リモートがないとき（または `KOBA_OFFLINE=1`）は、`koba-merge` が唯一の関門で、ローカルでマージする。
 

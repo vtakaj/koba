@@ -11,7 +11,7 @@ argument-hint: "[spec ID]"
 1. Run `koba-verify NNN`. Run `koba-verify` alone in a single Bash call (no `;`, `&&`, pipe, redirect, or `cd`). Verification that uses a browser only works outside the sandbox, and when it is combined with other commands the whole thing runs inside the sandbox and fails. Read the result with a separate command, from `.koba/evidence/NNN/result.json` and `verify.log`. The project's `.koba/verify.sh` runs, and `verify.log` and `result.json` are left in `.koba/evidence/NNN/`. If it fails, end here and report the failing part.
 2. Pass `koba:verifier` the path of the spec file and the path of the evidence folder. Do not pass how the implementation went or the implementer's report.
 3. Based on the verifier's reply, write `.koba/evidence/NNN/report.md` in the format below.
-4. Write the verifier's overall verdict to `.koba/evidence/NNN/verdict.json`. `head` is the value of `git rev-parse HEAD`. `koba-merge` checks that this verdict is `pass` and that no change subject to verification was made after `head`.
+4. Write the verifier's overall verdict to `.koba/evidence/NNN/verdict.json`. `head` is the value of `git rev-parse HEAD`. `koba-merge` checks that this verdict is `pass` and that no change subject to verification was made after `head`. Commit the code before the cross-check, so that `head` names exactly what the verifier looked at: in `result.json`, `uncommitted` must be empty apart from files you are about to write as evidence. If it is not, `head` does not describe what was verified.
 
    ```json
    { "spec": "NNN", "verdict": "pass", "head": "<commit ID>", "at": "2026-01-01T00:00:00Z" }
