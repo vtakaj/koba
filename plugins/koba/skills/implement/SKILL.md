@@ -34,16 +34,9 @@ No human is present. Do not ask for confirmation: either go through to the end, 
 
 ## Merge gate
 
-9. If there is a remote (`origin`), push the work branch and create a PR if there is none. Put the content of the evidence page in the PR body. If there is no remote, do nothing.
-10. Run `koba-merge NNN`. The exit code tells you the result.
-
-    | Exit code | Meaning | What to do |
-    |---|---|---|
-    | 0 | Merged into main | Done |
-    | 3 | Conditions met. Waiting for human approval | A normal way to end. Finish as is |
-    | 1 | Conditions not met | Fix the reasons written in the output. If you cannot, record and stop |
-
-11. Finally, report the following briefly: the merge decision, the path of the evidence page, things for a human to check, and the number of records written.
+9. Commit the evidence page and the verdict (name the folder: `git add .koba/evidence/NNN`).
+10. Do not push, open a PR, or run `koba-merge` yourself. `koba-run` does all three after you finish, outside the sandbox: they need a browser, the keychain, and SSH keys, which you do not have here. If you were not started by `koba-run`, tell the human to run `koba-merge NNN` on this branch.
+11. Finally, report the following briefly: the verification result, the verifier's verdict, the path of the evidence page, things for a human to check, and the number of records written.
 
 ## When you cannot proceed
 

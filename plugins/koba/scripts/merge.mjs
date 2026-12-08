@@ -129,3 +129,11 @@ if (!existsSync(target) || pendingChanges(target, config).length > 0) {
 const merged = spawnSync('git', ['merge', '--no-ff', '-q', '-m', `Merge spec ${specId} (${decision.by === 'auto' ? 'auto' : 'human approval'})`, branch], { cwd: target, encoding: 'utf8' });
 if (merged.status !== 0) fail(1, `merge failed.\n${merged.stdout}${merged.stderr}`);
 console.log(`koba-merge: merged spec ${specId} into ${config.base_branch} (${decision.by === 'auto' ? 'auto' : 'human approval'}).`);
+
+// The base branch on the remote moves only here. A failed push does not undo the merge.
+if (tryGit(target, ['remote', 'get-url', 'origin']) !== null && process.env.KOBA_OFFLINE !== '1') {
+  const pushed = spawnSync('git', ['push', '-q', 'origin', config.base_branch], { cwd: target, encoding: 'utf8' });
+  console.log(pushed.status === 0
+    ? `koba-merge: pushed ${config.base_branch} to origin.`
+    : `koba-merge: merged locally, but could not push ${config.base_branch}.\n${(pushed.stderr || '').trim()}`);
+}

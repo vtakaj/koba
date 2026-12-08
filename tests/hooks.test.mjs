@@ -285,6 +285,48 @@ test('run: approval is checked on the spec committed to main (uncommitted rewrit
   assert.equal(node('run.mjs', dir, ['001', '--dry-run']).status, 64);
 });
 
+test('run: preflight stops before starting when verification already fails on the untouched branch', () => {
+  const dir = makeProject({ verify: 'echo "browser cannot start"; exit 1' });
+  const r = node('run.mjs', dir, ['002', '--dry-run']);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /verification fails before any change/);
+  assert.match(r.stderr, /browser cannot start/, 'shows the end of the verification output');
+});
+
+test('run: preflight stops when the remote cannot be reached, unless told to run offline', () => {
+  const dir = makeProject();
+  gitIn(dir)('remote', 'add', 'origin', join(dir, 'no-such-remote.git'));
+  const r = node('run.mjs', dir, ['002', '--dry-run']);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /cannot reach the remote/);
+  assert.equal(node('run.mjs', dir, ['002', '--dry-run'], { env: { KOBA_OFFLINE: '1' } }).status, 0);
+});
+
+test('run: preflight stops when git cannot decide the commit identity', () => {
+  const dir = makeProject();
+  const git = gitIn(dir);
+  git('config', '--unset', 'user.email');
+  git('config', '--unset', 'user.name');
+  git('config', 'user.useConfigOnly', 'true');
+  const r = node('run.mjs', dir, ['002', '--dry-run'], { env: { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /commit identity/);
+});
+
+test('merge: after merging, pushes the base branch to the remote', () => {
+  const dir = makeProject();
+  const remote = realpathSync(mkdtempSync(join(tmpdir(), 'koba-remote-')));
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
+  const main = gitIn(dir);
+  main('remote', 'add', 'origin', remote);
+  main('push', '-q', 'origin', 'main');
+  const git = makeBranch(dir);
+  const r = node('merge.mjs', dir, ['002', '--approve']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /pushed main to origin/);
+  assert.equal(gitIn(remote)('rev-parse', 'main').trim(), git('rev-parse', 'main').trim());
+});
+
 test('init: places the templates, and does not overwrite on the second run', () => {
   const dir = makeProject({ koba: false });
   const first = node('init.mjs', dir);

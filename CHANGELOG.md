@@ -2,9 +2,20 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
-## Unreleased
+## v0.3.0 (2026-12-08)
 
-Changed the base language to English (the owner's decision; no record ID).
+First retro (kotonoha records 2026-12-08-01, 03, 04, 05, 06, 07: six `environment` stops in one work item).
+
+- `koba-run` runs a preflight before starting Claude Code and stops with exit code 2 if the run could not reach the merge gate: commit identity, `.koba/verify.sh`, the `claude` command, the remote, and a baseline verification on the untouched branch (records 01, 03, 04)
+- `koba-run` itself runs the merge gate after the agent finishes, commits the run's own evidence first, then pushes the work branch and opens a PR. The agent no longer does these (record 07). `koba-run` exits with the gate's exit code
+- `koba-merge` pushes the base branch to `origin` after a merge
+- `koba-run` passes the permission for `koba-verify` on the command line; `koba-verify` runs outside the sandbox (`sandbox.excludedCommands`) and must be run alone (records 04, 05)
+- record skill: find the cause of a refusal before writing, and write one record per cause (records 03, 06)
+- implement skill: name files in `git add` (record 03)
+- Fixed: the first character of a changed file's path was dropped in `result.json` (found in record 04's run)
+- `KOBA_OFFLINE=1` skips the remote check and the pushes
+
+Also in this version: the base language changed to English (the owner's decision; no record ID).
 
 - `koba-run` replaces the local home path with `~` in `run.json` and `run.md` (the path contains the user name; evidence is committed)
 - Repository content (docs, skills, agents, templates, code comments, console and error messages, test names, commit messages written by `koba-merge`) is now in English. The `blockers` and `waiting_for` text in `merge.json` is English too

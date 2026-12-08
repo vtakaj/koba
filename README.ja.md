@@ -16,13 +16,26 @@
 | 段 | 担うもの | 残るもの | 人がすること |
 |---|---|---|---|
 | 仕様と受け入れ基準 | `/koba:spec` | `specs/NNN-*.md` | 承認する（まとめてでよい） |
-| 実行 | `koba-run NNN` | worktree とブランチ `koba/NNN-*` | なし |
+| 実行 | `koba-run NNN` | 事前点検のあと、worktree とブランチ `koba/NNN-*`。エージェントの終了後に、マージの関門、作業ブランチの push、PR の作成 | なし |
 | 実装 | 実装役 | テスト、コード | なし |
 | 機械の検証 | `koba-verify` → `.koba/verify.sh` | `verify.log`、`result.json`（リスクの分類を含む） | なし |
 | 照合と証拠 | 検証役 | `report.md`、`verdict.json` | なし |
 | マージの関門 | `koba-merge` | `merge.json` | 待ちになったものだけ、証拠を見て承認か差し戻し |
 | 記録 | `/koba:record` | `.koba/log/*.md` | 手を入れたら 1 件書く |
 | 基盤の改善 | `/koba:retro` | koba への変更案 | 承認する |
+
+### 事前点検
+
+`koba-run` は、Claude Code を起動する前に、マージの関門まで進める状態かを確かめる。進めなければ終了コード 2 で止まる。
+
+- git がコミットの名義を決められる
+- `.koba/verify.sh` があり、`claude` コマンドが PATH にある
+- リモート `origin` があれば、届く（`KOBA_OFFLINE=1` で、この確認と push を省く）
+- 手を付けていない作業ブランチで、`.koba/verify.sh` がすでに合格する
+
+`koba-run NNN --dry-run` は、事前点検と準備だけを行う。
+
+マージの関門、push、PR の作成は、エージェントではなく `koba-run` 自身が実行する。ブラウザ、キーチェーン、SSH の鍵が要り、エージェントのサンドボックスにはそれがないため。信頼の確認をしていないフォルダでは、Claude Code はリポジトリの `.claude/settings.json` の `permissions.allow` を無視する。そのため、エージェントに必要な許可（`koba-verify`）は `koba-run` がコマンドラインで渡す。
 
 ## マージの関門
 

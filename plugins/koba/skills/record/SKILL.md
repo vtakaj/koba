@@ -34,4 +34,6 @@ These records are the only input for improving the foundation (koba). Write one 
 ## Rules
 
 - Write the facts (what happened, what the human did) separately from the proposal.
+- When a command was denied or failed for a permission reason, find the cause before writing: read the deny rules in the settings, the git config, and the exact text of the refusal. Write the cause, or write "cause unverified".
+- One cause, one record. If the same cause stops you again in the same run, add to the existing record.
 - Do not fix koba on the spot because of a record. Fixes go through `/koba:retro` first.

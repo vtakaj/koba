@@ -16,13 +16,26 @@ The foundation for a software factory. AI runs implementation and verification; 
 | Stage | Done by | What remains | What a human does |
 |---|---|---|---|
 | Spec and acceptance criteria | `/koba:spec` | `specs/NNN-*.md` | Approve (in batches is fine) |
-| Run | `koba-run NNN` | A worktree and the branch `koba/NNN-*` | Nothing |
+| Run | `koba-run NNN` | Preflight, then a worktree and the branch `koba/NNN-*`. After the agent finishes: the merge gate, a push of the work branch, and a PR | Nothing |
 | Implementation | The implementer | Tests, code | Nothing |
 | Machine verification | `koba-verify` → `.koba/verify.sh` | `verify.log`, `result.json` (includes the risk classification) | Nothing |
 | Cross-check and evidence | The verifier | `report.md`, `verdict.json` | Nothing |
 | Merge gate | `koba-merge` | `merge.json` | Only for items left waiting: look at the evidence, then approve or reject |
 | Record | `/koba:record` | `.koba/log/*.md` | Write one whenever you step in |
 | Improving the foundation | `/koba:retro` | Proposed changes to koba | Approve |
+
+### Preflight
+
+Before it starts Claude Code, `koba-run` checks that the run can reach the merge gate, and stops with exit code 2 if it cannot.
+
+- git can decide the commit identity
+- `.koba/verify.sh` exists, and the `claude` command is on PATH
+- The remote `origin`, if there is one, can be reached (`KOBA_OFFLINE=1` skips this and the push)
+- On an untouched work branch, `.koba/verify.sh` already passes
+
+`koba-run NNN --dry-run` runs only the preflight and the setup.
+
+The merge gate, the push, and the PR run in `koba-run` itself, not in the agent. They need a browser, the keychain, and SSH keys, which the agent's sandbox does not have. In a folder whose trust dialog has not been accepted, Claude Code ignores the `permissions.allow` rules in the repository's `.claude/settings.json`, so `koba-run` passes the one permission the agent needs (`koba-verify`) on the command line.
 
 ## The merge gate
 
