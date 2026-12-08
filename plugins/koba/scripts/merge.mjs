@@ -8,7 +8,7 @@
 //
 // --approve and --reject are for humans. Agents are not allowed to use them (deny in .claude/settings.json).
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { branchChanges, classifyRisk, git, kobaVersion, loadConfig, matchesAny, pendingChanges, readJson, tryGit, writeJson } from './lib.mjs';
@@ -126,14 +126,45 @@ if (!target) {
 if (!existsSync(target) || pendingChanges(target, config).length > 0) {
   fail(1, `cannot merge: the ${config.base_branch} folder (${target}) has uncommitted changes.`);
 }
+const online = process.env.KOBA_OFFLINE !== '1' && tryGit(target, ['remote', 'get-url', 'origin']) !== null;
+const say = (r, ok, ng) => console.log(r.status === 0 ? `koba-merge: ${ok}` : `koba-merge: ${ng}\n${(r.stderr || '').trim()}`);
+
+// Push the work branch first, so that the PR shows exactly what is merged (the gate's last evidence commit included).
+if (online) {
+  const r = spawnSync('git', ['push', '-q', '-u', 'origin', branch], { cwd: dir, encoding: 'utf8' });
+  if (r.status !== 0) console.log(`koba-merge: could not push ${branch} before merging.\n${(r.stderr || '').trim()}`);
+}
+
 const merged = spawnSync('git', ['merge', '--no-ff', '-q', '-m', `Merge spec ${specId} (${decision.by === 'auto' ? 'auto' : 'human approval'})`, branch], { cwd: target, encoding: 'utf8' });
 if (merged.status !== 0) fail(1, `merge failed.\n${merged.stdout}${merged.stderr}`);
 console.log(`koba-merge: merged spec ${specId} into ${config.base_branch} (${decision.by === 'auto' ? 'auto' : 'human approval'}).`);
 
+// A merged spec is done: it must not be run again.
+const specDir = join(target, 'specs');
+const specFile = existsSync(specDir) ? readdirSync(specDir).find((f) => f.startsWith(`${specId}-`) && f.endsWith('.md')) : null;
+if (specFile) {
+  const specPath = join(specDir, specFile);
+  const text = readFileSync(specPath, 'utf8');
+  const done = text.replace(/^(status:\s*)approved\b( {0,4})/m, (_, key, pad) => `${key}done${pad}${pad.length === 4 ? '    ' : ''}`);
+  if (done !== text) {
+    writeFileSync(specPath, done);
+    git(target, ['add', '--', join('specs', specFile)]);
+    git(target, ['commit', '-q', '-m', `Mark spec ${specId} as done`, '--', join('specs', specFile)]);
+    console.log(`koba-merge: marked specs/${specFile} as done.`);
+  }
+}
+
 // The base branch on the remote moves only here. A failed push does not undo the merge.
-if (tryGit(target, ['remote', 'get-url', 'origin']) !== null && process.env.KOBA_OFFLINE !== '1') {
-  const pushed = spawnSync('git', ['push', '-q', 'origin', config.base_branch], { cwd: target, encoding: 'utf8' });
-  console.log(pushed.status === 0
-    ? `koba-merge: pushed ${config.base_branch} to origin.`
-    : `koba-merge: merged locally, but could not push ${config.base_branch}.\n${(pushed.stderr || '').trim()}`);
+if (online) {
+  say(spawnSync('git', ['push', '-q', 'origin', config.base_branch], { cwd: target, encoding: 'utf8' }),
+    `pushed ${config.base_branch} to origin.`, `merged locally, but could not push ${config.base_branch}.`);
+}
+
+// Clean up: the work is in the base branch now. Nothing here undoes the merge if it fails.
+if (target !== dir) {
+  say(spawnSync('git', ['worktree', 'remove', dir], { cwd: target, encoding: 'utf8' }), `removed the worktree ${dir}.`, 'could not remove the worktree.');
+}
+say(spawnSync('git', ['branch', '-q', '-D', branch], { cwd: target, encoding: 'utf8' }), `deleted the local branch ${branch}.`, 'could not delete the local branch.');
+if (online && tryGit(target, ['ls-remote', '--exit-code', '--heads', 'origin', branch]) !== null) {
+  say(spawnSync('git', ['push', '-q', 'origin', '--delete', branch], { cwd: target, encoding: 'utf8' }), `deleted the remote branch ${branch}.`, 'could not delete the remote branch.');
 }

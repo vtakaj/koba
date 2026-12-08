@@ -20,7 +20,7 @@ The foundation for a software factory. AI runs implementation and verification; 
 | Implementation | The implementer | Tests, code | Nothing |
 | Machine verification | `koba-verify` → `.koba/verify.sh` | `verify.log`, `result.json` (includes the risk classification) | Nothing |
 | Cross-check and evidence | The verifier | `report.md`, `verdict.json` | Nothing |
-| Merge gate | `koba-merge` | `merge.json` | Only for items left waiting: look at the evidence, then approve or reject |
+| Merge gate | `koba-merge` | `merge.json`. On a merge: the spec is marked `done`, main is pushed, and the worktree and work branches are removed | Only for items left waiting: look at the evidence, then approve or reject |
 | Record | `/koba:record` | `.koba/log/*.md` | Write one whenever you step in |
 | Improving the foundation | `/koba:retro` | Proposed changes to koba | Approve |
 

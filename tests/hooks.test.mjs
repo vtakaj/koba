@@ -327,6 +327,35 @@ test('merge: after merging, pushes the base branch to the remote', () => {
   assert.equal(gitIn(remote)('rev-parse', 'main').trim(), git('rev-parse', 'main').trim());
 });
 
+test('merge: after merging from a worktree, marks the spec done and cleans up the worktree and both branches', () => {
+  const dir = makeProject();
+  const remote = realpathSync(mkdtempSync(join(tmpdir(), 'koba-remote-')));
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
+  const main = gitIn(dir);
+  main('remote', 'add', 'origin', remote);
+  main('push', '-q', 'origin', 'main');
+  const worktree = join(dirname(dir), `${basename(dir)}.koba`, '002');
+  main('worktree', 'add', '-q', '-b', 'koba/002-approved', worktree, 'main');
+  const git = gitIn(worktree);
+  write(worktree, 'src/app.ts', 'export const a = 1;\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'spec 002');
+  git('push', '-q', '-u', 'origin', 'koba/002-approved');
+  write(worktree, '.koba/evidence/002/verdict.json', JSON.stringify({ spec: '002', verdict: 'pass', head: git('rev-parse', 'HEAD').trim() }));
+
+  const r = node('merge.mjs', worktree, ['002', '--approve']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(readFileSync(join(dir, 'specs/002-approved.md'), 'utf8'), /^status: done$/m, 'the spec is marked done');
+  assert.equal(node('run.mjs', dir, ['002', '--dry-run'], { env: { KOBA_OFFLINE: '1' } }).status, 64, 'a done spec is not run again');
+  assert.ok(existsSync(join(dir, 'src/app.ts')), 'the change is in main');
+  assert.ok(existsSync(join(dir, '.koba/evidence/002/merge.json')), 'the evidence is in main');
+  assert.ok(!existsSync(worktree), 'the worktree is removed');
+  assert.equal(main('branch', '--list', 'koba/002-approved').trim(), '', 'the local branch is deleted');
+  assert.equal(gitIn(remote)('branch', '--list', 'koba/002-approved').trim(), '', 'the remote branch is deleted');
+  assert.equal(gitIn(remote)('rev-parse', 'main').trim(), main('rev-parse', 'main').trim(), 'main is pushed, including the done mark');
+  assert.equal(main('status', '--porcelain').trim(), '', 'nothing is left uncommitted in main');
+});
+
 test('init: places the templates, and does not overwrite on the second run', () => {
   const dir = makeProject({ koba: false });
   const first = node('init.mjs', dir);

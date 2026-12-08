@@ -20,7 +20,7 @@
 | 実装 | 実装役 | テスト、コード | なし |
 | 機械の検証 | `koba-verify` → `.koba/verify.sh` | `verify.log`、`result.json`（リスクの分類を含む） | なし |
 | 照合と証拠 | 検証役 | `report.md`、`verdict.json` | なし |
-| マージの関門 | `koba-merge` | `merge.json` | 待ちになったものだけ、証拠を見て承認か差し戻し |
+| マージの関門 | `koba-merge` | `merge.json`。マージしたら、仕様を `done` にし、main を push し、worktree と作業ブランチを片付ける | 待ちになったものだけ、証拠を見て承認か差し戻し |
 | 記録 | `/koba:record` | `.koba/log/*.md` | 手を入れたら 1 件書く |
 | 基盤の改善 | `/koba:retro` | koba への変更案 | 承認する |
 

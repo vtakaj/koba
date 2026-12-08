@@ -2,6 +2,14 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.3.1 (2026-12-08)
+
+After the first clean run (kotonoha record 2026-12-08-08: three things a human still did by hand after spec 002 merged).
+
+- `koba-merge` marks the spec `done` in the base branch after a merge, so that a merged spec cannot be run again
+- `koba-merge` pushes the work branch before merging, so that the PR shows exactly what is merged, including the gate's last evidence commit
+- `koba-merge` removes the worktree and deletes the local and remote work branches after a merge
+
 ## v0.3.0 (2026-12-08)
 
 First retro (kotonoha records 2026-12-08-01, 03, 04, 05, 06, 07: six `environment` stops in one work item).
