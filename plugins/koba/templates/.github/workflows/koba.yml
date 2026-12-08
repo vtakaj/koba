@@ -13,3 +13,5 @@ jobs:
     with:
       koba-ref: __KOBA_VERSION__
       # node-version: 24
+      # verify-runs-on: macos-latest   # for an app verified on an iOS simulator
+      # verify-timeout-minutes: 30

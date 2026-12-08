@@ -2,6 +2,12 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.5.0 (2026-12-09)
+
+The first app that is not a web app: kotonoha moves to native apps built with Expo, verified on an iOS simulator (kotonoha decision 001).
+
+- The reusable workflow takes `verify-runs-on` (default `ubuntu-latest`) and `verify-timeout-minutes` (default 20), so that the verify job can run on a macOS runner. The gate job stays on Linux
+
 ## v0.4.1 (2026-12-08)
 
 Retro after spec 003, the first cycle through the remote gate (kotonoha records 2026-12-08-10, 11, 12).

@@ -15,12 +15,22 @@ on:
         type: string
         required: false
         default: ''
+      verify-runs-on:
+        description: The runner for the verify job. An app verified on an iOS simulator needs a macOS runner
+        type: string
+        required: false
+        default: ubuntu-latest
+      verify-timeout-minutes:
+        description: The time limit of the verify job, in minutes
+        type: number
+        required: false
+        default: 20
 permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ${{ inputs.verify-runs-on }}
+    timeout-minutes: ${{ inputs.verify-timeout-minutes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
