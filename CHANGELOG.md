@@ -6,6 +6,7 @@ Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
 Changed the base language to English (the owner's decision; no record ID).
 
+- `koba-run` replaces the local home path with `~` in `run.json` and `run.md` (the path contains the user name; evidence is committed)
 - Repository content (docs, skills, agents, templates, code comments, console and error messages, test names, commit messages written by `koba-merge`) is now in English. The `blockers` and `waiting_for` text in `merge.json` is English too
 - Added `README.ja.md`, the Japanese version of the README
 - Added a language policy to `CLAUDE.md` and the `CLAUDE.fragment.md` template

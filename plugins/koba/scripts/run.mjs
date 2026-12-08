@@ -7,6 +7,7 @@
 // --dry-run creates the worktree and runs the setup, but does not start Claude Code.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { PLUGIN_ROOT, git, kobaVersion, loadConfig, tryGit, writeJson } from './lib.mjs';
 
@@ -71,8 +72,10 @@ try {
 const evidenceDir = join(worktree, '.koba', 'evidence', specId);
 mkdirSync(evidenceDir, { recursive: true });
 const { result: text, ...meta } = summary;
-writeJson(join(evidenceDir, 'run.json'), { spec: specId, exit_code: run.status, wall_ms: Date.now() - startedAt, koba: kobaVersion(), ...meta });
-if (typeof text === 'string') writeFileSync(join(evidenceDir, 'run.md'), text + '\n');
+// Evidence is committed and may be published: do not leave the local home path (it contains the user name) in it.
+const redact = (value) => JSON.parse(JSON.stringify(value).split(JSON.stringify(homedir()).slice(1, -1)).join('~'));
+writeJson(join(evidenceDir, 'run.json'), redact({ spec: specId, exit_code: run.status, wall_ms: Date.now() - startedAt, koba: kobaVersion(), ...meta }));
+if (typeof text === 'string') writeFileSync(join(evidenceDir, 'run.md'), redact(text) + '\n');
 
 console.log(typeof text === 'string' ? text : run.stdout);
 const merge = existsSync(join(evidenceDir, 'merge.json')) ? JSON.parse(readFileSync(join(evidenceDir, 'merge.json'), 'utf8')) : null;
