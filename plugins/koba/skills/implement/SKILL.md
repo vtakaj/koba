@@ -18,7 +18,7 @@ argument-hint: "[仕様の ID]"
 3. `koba:implementer` に、仕様のファイルのパスを渡して実装を任せる。渡すのはパスと「受け入れ基準を満たすテストを先に書くこと」だけ。実装の方法は指示しない。
 4. 戻ってきたら、`koba-verify NNN` を実行する。合否は、このコマンドの終了コードだけで決める。実装役の「できました」という報告では決めない。
 5. 不合格なら、`.koba/evidence/NNN/verify.log` の失敗の箇所を実装役に渡して直させる。直すのは通算 3 回まで。
-6. 合格したら、コードをコミットする。メッセージの末尾に、使った koba の版を trailer として入れる（版は `.koba/evidence/NNN/result.json` の `koba.rev`）。
+6. 合格したら、コードをコミットする。`git add` はファイルやフォルダを名前で指定する（`git add -A` と `git add .` は、利用者の設定で禁止されていることがある）。メッセージの末尾に、使った koba の版を trailer として入れる（版は `.koba/evidence/NNN/result.json` の `koba.rev`）。
 
    ```
    仕様 NNN: 短い説明
