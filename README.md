@@ -11,7 +11,57 @@ The foundation for a software factory. AI runs implementation and verification; 
 - **Supervise with records and gates, not confirmations.** The spec is approved beforehand, the machine checks the gate conditions, and every piece of work leaves evidence
 - **Allow broadly inside an enclosed place.** Work runs inside a per-work-item worktree and a sandbox
 
+## Humans and the factory
+
+Humans stay outside the loop. They touch a run in two places, the spec and the merge, and they improve the factory from its records.
+
+```mermaid
+flowchart LR
+  human(["Human<br/>outside the loop"])
+  koba["koba<br/>skills, agents, hooks, commands"]
+  subgraph app["App repository"]
+    run["Factory run<br/>implement, verify, evidence, gate"]
+    main[("main")]
+    log["Records<br/>.koba/log"]
+  end
+  human -- "approves the spec" --> run
+  run -- "evidence and PR" --> human
+  human -- "approves or rejects the merge" --> main
+  run -. "auto-merge<br/>low risk, when on" .-> main
+  run -- "stops, human fixes,<br/>escaped defects" --> log
+  log -- "/koba:retro<br/>proposed changes" --> human
+  human -- "approves changes" --> koba
+  koba -- "plugin" --> run
+  classDef person fill:#fde8d8,stroke:#c2571a,color:#4a1f05
+  class human person
+```
+
 ## The flow of one cycle
+
+Orange is what a human does. Everything else runs without one.
+
+```mermaid
+flowchart TD
+  draft["Spec draft<br/>/koba:spec"] --> approve["Approve the spec"]
+  approve --> pre
+  subgraph factory["Factory: koba-run, in a worktree and a sandbox"]
+    pre["Preflight<br/>can this run reach the gate?"] --> impl["Implementer<br/>tests first, then code"]
+    impl --> ver["koba-verify<br/>lint, tests, E2E"]
+    ver -- "fail<br/>up to 3 fixes" --> impl
+    ver -- "pass" --> chk["Verifier<br/>criteria against evidence"]
+    chk -- "reject" --> impl
+    chk -- "pass" --> gate{"Merge gate<br/>koba-merge"}
+  end
+  pre -. "cannot run" .-> halt["Stops before starting<br/>exit code 2, nothing spent"]
+  impl -. "cannot proceed" .-> stop["Record and stop<br/>/koba:record"]
+  gate -- "low risk and<br/>auto-merge on" --> main[("main<br/>pushed, spec marked done")]
+  gate -- "otherwise" --> pr["PR with the evidence"]
+  pr --> dec["Approve or reject"]
+  dec -- "approve" --> main
+  dec -- "reject" --> stop
+  classDef person fill:#fde8d8,stroke:#c2571a,color:#4a1f05
+  class approve,dec person
+```
 
 | Stage | Done by | What remains | What a human does |
 |---|---|---|---|

@@ -11,7 +11,57 @@
 - **監督は、確認ではなく記録と関門で行う。** 事前に仕様を承認し、関門の条件は機械が確かめ、すべての作業に証拠が残る
 - **囲った場所で、広く許可する。** 作業項目ごとの worktree とサンドボックスの中で動かす
 
+## 人とファクトリの関係
+
+人はループの外にいる。1 回の実行に関わるのは、仕様とマージの 2 か所だけ。ファクトリの改善は、記録をもとに行う。
+
+```mermaid
+flowchart LR
+  human(["人<br/>ループの外"])
+  koba["koba<br/>skill、役、hook、コマンド"]
+  subgraph app["アプリのリポジトリ"]
+    run["ファクトリの実行<br/>実装、検証、証拠、関門"]
+    main[("main")]
+    log["記録<br/>.koba/log"]
+  end
+  human -- "仕様を承認" --> run
+  run -- "証拠と PR" --> human
+  human -- "マージを承認・差し戻し" --> main
+  run -. "自動マージ<br/>低リスクで、入のとき" .-> main
+  run -- "止まった、人が直した、<br/>すり抜けた" --> log
+  log -- "/koba:retro<br/>変更案" --> human
+  human -- "変更を承認" --> koba
+  koba -- "プラグイン" --> run
+  classDef person fill:#fde8d8,stroke:#c2571a,color:#4a1f05
+  class human person
+```
+
 ## 1 周の流れ
+
+オレンジが人のすること。それ以外は、人なしで進む。
+
+```mermaid
+flowchart TD
+  draft["仕様の下書き<br/>/koba:spec"] --> approve["仕様を承認"]
+  approve --> pre
+  subgraph factory["ファクトリ：koba-run（worktree とサンドボックスの中）"]
+    pre["事前点検<br/>関門まで進めるか"] --> impl["実装役<br/>テストを先に、次にコード"]
+    impl --> ver["koba-verify<br/>lint、テスト、E2E"]
+    ver -- "不合格<br/>直すのは 3 回まで" --> impl
+    ver -- "合格" --> chk["検証役<br/>基準と証拠を照合"]
+    chk -- "差し戻し" --> impl
+    chk -- "合格" --> gate{"マージの関門<br/>koba-merge"}
+  end
+  pre -. "実行できない" .-> halt["始める前に止まる<br/>終了コード 2"]
+  impl -. "進められない" .-> stop["記録して止まる<br/>/koba:record"]
+  gate -- "低リスクで<br/>自動マージが入" --> main[("main<br/>push 済み、仕様は done")]
+  gate -- "それ以外" --> pr["証拠つきの PR"]
+  pr --> dec["承認か差し戻し"]
+  dec -- "承認" --> main
+  dec -- "差し戻し" --> stop
+  classDef person fill:#fde8d8,stroke:#c2571a,color:#4a1f05
+  class approve,dec person
+```
 
 | 段 | 担うもの | 残るもの | 人がすること |
 |---|---|---|---|
