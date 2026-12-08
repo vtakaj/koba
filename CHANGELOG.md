@@ -2,6 +2,18 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.4.0 (2026-12-08)
+
+The merge gate moves to the remote, so that a pull request is where a human approves and main is protected by GitHub rather than by local rules (the owner's decision after spec 002; kotonoha record 2026-12-08-09).
+
+- `koba-merge` no longer merges locally when there is a remote. It checks the conditions, marks the spec `done` on the work branch, pushes, and opens the pull request. `--approve` merges the pull request, `--reject` closes it and reopens the spec; with auto-merge on, a low-risk change is set to merge when the checks pass
+- New `koba-gate` (`scripts/gate.mjs`), the remote half of the gate, run in CI: the spec is approved on the base branch, the verifier passed it and nothing changed after, and the work branch did not change the files that decide pass/fail. Rules and approval are read from the base branch
+- New reusable workflow `.github/workflows/koba.yml` with the jobs `verify` and `gate`. `koba-init` places a caller pinned to the installed version, and `.koba/ci-setup.sh`
+- `koba-init --github` sets the ruleset (pull request and the two checks required, no force-push, no deletion), allows auto-merge, and deletes merged branches
+- `koba-run` brings the local base branch up to date from the remote, removes worktrees whose work is merged, refuses to start when the local base has commits that did not go through the remote, checks that `gh` is signed in, and reopens a spec that was marked done on a branch that was not merged
+- A blocked run pushes its branch without opening a pull request
+- Without a remote, or with `KOBA_OFFLINE=1`, the behaviour is as before: `koba-merge` merges locally
+
 ## v0.3.1 (2026-12-08)
 
 After the first clean run (kotonoha record 2026-12-08-08: three things a human still did by hand after spec 002 merged).

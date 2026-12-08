@@ -313,47 +313,176 @@ test('run: preflight stops when git cannot decide the commit identity', () => {
   assert.match(r.stderr, /commit identity/);
 });
 
-test('merge: after merging, pushes the base branch to the remote', () => {
-  const dir = makeProject();
-  const remote = realpathSync(mkdtempSync(join(tmpdir(), 'koba-remote-')));
-  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
-  const main = gitIn(dir);
-  main('remote', 'add', 'origin', remote);
-  main('push', '-q', 'origin', 'main');
-  const git = makeBranch(dir);
-  const r = node('merge.mjs', dir, ['002', '--approve']);
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /pushed main to origin/);
-  assert.equal(gitIn(remote)('rev-parse', 'main').trim(), git('rev-parse', 'main').trim());
-});
+// A stand-in for the GitHub CLI: logs its arguments, reports no existing pull request, and "merges" by moving the
+// remote's main to the pushed branch head.
+function fakeGh() {
+  const bin = realpathSync(mkdtempSync(join(tmpdir(), 'koba-gh-')));
+  const log = join(bin, 'calls.log');
+  writeFileSync(join(bin, 'gh'), `#!/usr/bin/env bash
+echo "$*" >> "${log}"
+case "$1 $2" in
+  "pr view") exit 1 ;;
+  "pr create") echo "https://example.invalid/pull/1" ;;
+  "pr merge") case "$*" in *--auto*) ;; *) git push -q origin HEAD:main ;; esac ;;
+esac
+`, { mode: 0o755 });
+  return { env: { PATH: `${bin}:${process.env.PATH}` }, calls: () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []) };
+}
 
-test('merge: after merging from a worktree, marks the spec done and cleans up the worktree and both branches', () => {
-  const dir = makeProject();
+// A project with a bare remote, and the work for spec 002 committed in a worktree with the verifier's pass.
+function makeRemoteProject(config = {}) {
+  const dir = makeProject({ config });
   const remote = realpathSync(mkdtempSync(join(tmpdir(), 'koba-remote-')));
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
   const main = gitIn(dir);
   main('remote', 'add', 'origin', remote);
-  main('push', '-q', 'origin', 'main');
+  main('push', '-q', '-u', 'origin', 'main');
   const worktree = join(dirname(dir), `${basename(dir)}.koba`, '002');
   main('worktree', 'add', '-q', '-b', 'koba/002-approved', worktree, 'main');
   const git = gitIn(worktree);
   write(worktree, 'src/app.ts', 'export const a = 1;\n');
   git('add', '-A');
   git('commit', '-q', '-m', 'spec 002');
-  git('push', '-q', '-u', 'origin', 'koba/002-approved');
   write(worktree, '.koba/evidence/002/verdict.json', JSON.stringify({ spec: '002', verdict: 'pass', head: git('rev-parse', 'HEAD').trim() }));
+  return { dir, remote, worktree, main, git };
+}
 
-  const r = node('merge.mjs', worktree, ['002', '--approve']);
+test('merge: with a remote, nothing is merged locally. It pushes the branch and opens a pull request for the human', () => {
+  const { dir, remote, worktree, main, git } = makeRemoteProject();
+  const gh = fakeGh();
+  const r = node('merge.mjs', worktree, ['002'], { env: gh.env });
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.match(r.stdout, /Pull request: https:\/\/example\.invalid\/pull\/1/);
+  assert.ok(gh.calls().some((c) => c.startsWith('pr create --base main --head koba/002-approved')), gh.calls().join('\n'));
+  assert.ok(!gh.calls().some((c) => c.startsWith('pr merge')), 'a waiting item is not merged');
+  assert.equal(gitIn(remote)('rev-parse', 'koba/002-approved').trim(), git('rev-parse', 'HEAD').trim(), 'the branch is on the remote');
+  assert.match(git('show', 'HEAD:specs/002-approved.md'), /^status: done$/m, 'the branch carries the done mark');
+  assert.match(main('show', 'main:specs/002-approved.md'), /^status: approved$/m, 'main is untouched');
+  assert.ok(!existsSync(join(dir, 'src/app.ts')), 'nothing reached the local main');
+  assert.equal(readJson(worktree, '.koba/evidence/002/merge.json').via, 'pull request');
+});
+
+test('merge: with a remote and auto-merge on, a low-risk change asks the remote to merge when its checks pass', () => {
+  const { worktree } = makeRemoteProject({ auto_merge: true });
+  const gh = fakeGh();
+  const r = node('merge.mjs', worktree, ['002'], { env: gh.env });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(readFileSync(join(dir, 'specs/002-approved.md'), 'utf8'), /^status: done$/m, 'the spec is marked done');
-  assert.equal(node('run.mjs', dir, ['002', '--dry-run'], { env: { KOBA_OFFLINE: '1' } }).status, 64, 'a done spec is not run again');
+  assert.ok(gh.calls().includes('pr merge koba/002-approved --auto --merge'), gh.calls().join('\n'));
+});
+
+test('merge: --approve merges the pull request on the remote, then updates main and cleans up locally', () => {
+  const { dir, remote, worktree, main } = makeRemoteProject();
+  const gh = fakeGh();
+  const r = node('merge.mjs', worktree, ['002', '--approve'], { env: gh.env });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(gh.calls().includes('pr merge koba/002-approved --merge'), gh.calls().join('\n'));
+  assert.equal(main('rev-parse', 'main').trim(), gitIn(remote)('rev-parse', 'main').trim(), 'the local main follows the remote');
   assert.ok(existsSync(join(dir, 'src/app.ts')), 'the change is in main');
-  assert.ok(existsSync(join(dir, '.koba/evidence/002/merge.json')), 'the evidence is in main');
+  assert.match(readFileSync(join(dir, 'specs/002-approved.md'), 'utf8'), /^status: done$/m, 'the spec is done in main');
+  assert.equal(node('run.mjs', dir, ['002', '--dry-run'], { env: { KOBA_OFFLINE: '1' } }).status, 64, 'a done spec is not run again');
   assert.ok(!existsSync(worktree), 'the worktree is removed');
   assert.equal(main('branch', '--list', 'koba/002-approved').trim(), '', 'the local branch is deleted');
-  assert.equal(gitIn(remote)('branch', '--list', 'koba/002-approved').trim(), '', 'the remote branch is deleted');
-  assert.equal(gitIn(remote)('rev-parse', 'main').trim(), main('rev-parse', 'main').trim(), 'main is pushed, including the done mark');
+});
+
+test('merge: a rejection reopens the spec on the branch and closes the pull request', () => {
+  const { worktree, git } = makeRemoteProject();
+  const gh = fakeGh();
+  assert.equal(node('merge.mjs', worktree, ['002'], { env: gh.env }).status, 3);
+  const r = node('merge.mjs', worktree, ['002', '--reject', 'wrong', 'wording'], { env: gh.env });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(git('show', 'HEAD:specs/002-approved.md'), /^status: approved$/m);
+  assert.ok(gh.calls().includes('pr close koba/002-approved --comment Rejected: wrong wording'), gh.calls().join('\n'));
+});
+
+test('merge: without a remote, the merge happens locally and the worktree and branch are cleaned up', () => {
+  const dir = makeProject();
+  const main = gitIn(dir);
+  const worktree = join(dirname(dir), `${basename(dir)}.koba`, '002');
+  main('worktree', 'add', '-q', '-b', 'koba/002-approved', worktree, 'main');
+  const git = gitIn(worktree);
+  write(worktree, 'src/app.ts', 'export const a = 1;\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'spec 002');
+  write(worktree, '.koba/evidence/002/verdict.json', JSON.stringify({ spec: '002', verdict: 'pass', head: git('rev-parse', 'HEAD').trim() }));
+  const r = node('merge.mjs', worktree, ['002', '--approve']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(readFileSync(join(dir, 'specs/002-approved.md'), 'utf8'), /^status: done$/m);
+  assert.ok(existsSync(join(dir, 'src/app.ts')) && !existsSync(worktree));
+  assert.equal(main('branch', '--list', 'koba/002-approved').trim(), '');
   assert.equal(main('status', '--porcelain').trim(), '', 'nothing is left uncommitted in main');
+});
+
+test('run: brings the local main up to date from the remote and removes worktrees whose work is merged', () => {
+  const { dir, worktree, main } = makeRemoteProject();
+  const gh = fakeGh();
+  assert.equal(node('merge.mjs', worktree, ['002'], { env: gh.env }).status, 3);
+  gitIn(worktree)('push', '-q', 'origin', 'HEAD:main'); // the human merges the pull request on the remote
+  write(dir, 'specs/003-next.md', '---\nid: 003\nstatus: draft\n---\n');
+  const r = node('run.mjs', dir, ['003', '--dry-run'], { env: gh.env });
+  assert.equal(r.status, 64, 'a draft is still not run');
+  assert.ok(existsSync(join(dir, 'src/app.ts')), 'main was fast-forwarded');
+  assert.ok(!existsSync(worktree), 'the finished worktree is removed');
+  assert.equal(main('branch', '--list', 'koba/002-approved').trim(), '');
+});
+
+test('run: refuses to start when the local main has commits that did not go through the remote', () => {
+  const { dir, main } = makeRemoteProject();
+  write(dir, 'note.txt', 'direct commit\n');
+  main('add', '-A');
+  main('commit', '-q', '-m', 'direct');
+  const r = node('run.mjs', dir, ['002', '--dry-run']);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /through pull requests/);
+});
+
+// The gate as CI runs it: the work branch checked out, compared with the base branch.
+function gate(dir, env = {}) {
+  return node('gate.mjs', dir, [], { env: { KOBA_HEAD_REF: 'koba/002-approved', KOBA_BASE_REF: 'main', GITHUB_STEP_SUMMARY: '', ...env } });
+}
+function readyBranch() {
+  const dir = makeProject();
+  const git = makeBranch(dir);
+  assert.equal(node('verify.mjs', dir, ['002']).status, 0);
+  git('add', '-A');
+  git('commit', '-q', '-m', 'evidence');
+  return { dir, git };
+}
+
+test('gate: passes a work branch whose spec is approved on the base and whose verdict is a pass', () => {
+  const { dir } = readyBranch();
+  const r = gate(dir);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /The gate passes/);
+  assert.equal(gate(dir, { KOBA_HEAD_REF: 'docs/readme' }).status, 0, 'a human branch has nothing to check');
+});
+
+test('gate: does not pass without a verdict, after later changes, for an unapproved spec, or when protected files changed', () => {
+  const noVerdict = makeProject();
+  makeBranch(noVerdict, { verdict: null });
+  assert.match(gate(noVerdict).stdout, /no verifier verdict/);
+
+  const later = readyBranch();
+  write(later.dir, 'src/app.ts', 'export const a = 2;\n');
+  later.git('commit', '-q', '-am', 'after the verdict');
+  const r1 = gate(later.dir);
+  assert.equal(r1.status, 1);
+  assert.match(r1.stdout, /changes after the verifier's check: src\/app\.ts/);
+
+  const draft = makeProject();
+  const git = gitIn(draft);
+  git('switch', '-q', '-c', 'koba/001-draft');
+  write(draft, 'specs/001-draft.md', '---\nid: 001\nstatus: approved\n---\n');
+  git('commit', '-q', '-am', 'self-approval');
+  const r2 = gate(draft, { KOBA_HEAD_REF: 'koba/001-draft' });
+  assert.equal(r2.status, 1);
+  assert.match(r2.stdout, /not approved on main/, 'approval is read from the base branch, not from the work branch');
+
+  const rules = readyBranch();
+  write(rules.dir, '.koba/verify.sh', '#!/usr/bin/env bash\nexit 0\n# weakened\n');
+  rules.git('commit', '-q', '-am', 'weaken verification');
+  const r3 = gate(rules.dir);
+  assert.equal(r3.status, 1);
+  assert.match(r3.stdout, /changed protected files: \.koba\/verify\.sh/);
 });
 
 test('init: places the templates, and does not overwrite on the second run', () => {
@@ -362,6 +491,8 @@ test('init: places the templates, and does not overwrite on the second run', () 
   assert.equal(first.status, 0, first.stderr);
   assert.match(readFileSync(join(dir, 'CLAUDE.md'), 'utf8'), /<!-- koba -->/);
   assert.ok(existsSync(join(dir, '.koba/setup.sh')));
+  assert.match(readFileSync(join(dir, '.github/workflows/koba.yml'), 'utf8'), /koba\.yml@v\d+\.\d+\.\d+\n\s+with:\n\s+koba-ref: v\d+\.\d+\.\d+/, 'the workflow is pinned to the installed version');
+  assert.ok(existsSync(join(dir, '.koba/ci-setup.sh')));
   const settings = readJson(dir, '.claude/settings.json');
   assert.equal(settings.sandbox.enabled, true);
   assert.equal(settings.sandbox.allowUnsandboxedCommands, false, 'cannot leave the sandbox');

@@ -1,0 +1,57 @@
+# The remote half of koba's merge gate, as a reusable workflow. An app repository calls it from a few lines
+# (see plugins/koba/templates/.github/workflows/koba.yml), and makes its two jobs required checks on main.
+#   verify: runs the app's own verification (.koba/verify.sh), the same one koba-verify runs locally
+#   gate:   checks koba's conditions for a work branch (spec approved on main, verifier passed, nothing changed after)
+name: koba
+on:
+  workflow_call:
+    inputs:
+      koba-ref:
+        description: The koba version to take the gate from (a tag such as v0.4.0)
+        type: string
+        required: true
+      node-version:
+        description: If set, install this Node.js version before .koba/ci-setup.sh
+        type: string
+        required: false
+        default: ''
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: inputs.node-version != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+      - name: Set up (.koba/ci-setup.sh)
+        run: if [ -f .koba/ci-setup.sh ]; then bash .koba/ci-setup.sh; fi
+      - name: Verify (.koba/verify.sh)
+        run: bash .koba/verify.sh
+        env:
+          KOBA_EVIDENCE_DIR: ${{ runner.temp }}/evidence
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vtakaj/koba
+          ref: ${{ inputs.koba-ref }}
+          path: .koba-factory
+          persist-credentials: false
+      - name: Gate
+        run: node .koba-factory/plugins/koba/scripts/gate.mjs
+        env:
+          KOBA_HEAD_REF: ${{ github.head_ref }}
+          KOBA_BASE_REF: origin/${{ github.base_ref || github.event.repository.default_branch }}

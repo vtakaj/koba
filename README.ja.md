@@ -26,7 +26,7 @@ flowchart LR
   end
   human -- "仕様を承認" --> run
   run -- "証拠と PR" --> human
-  human -- "マージを承認・差し戻し" --> main
+  human -- "PR をマージ" --> main
   run -. "自動マージ<br/>低リスクで、入のとき" .-> main
   run -- "止まった、人が直した、<br/>すり抜けた" --> log
   log -- "/koba:retro<br/>変更案" --> human
@@ -50,13 +50,13 @@ flowchart TD
     ver -- "不合格<br/>直すのは 3 回まで" --> impl
     ver -- "合格" --> chk["検証役<br/>基準と証拠を照合"]
     chk -- "差し戻し" --> impl
-    chk -- "合格" --> gate{"マージの関門<br/>koba-merge"}
+    chk -- "合格" --> gate{"マージの関門<br/>koba-merge、次に必須のチェック"}
   end
   pre -. "実行できない" .-> halt["始める前に止まる<br/>終了コード 2"]
   impl -. "進められない" .-> stop["記録して止まる<br/>/koba:record"]
-  gate -- "低リスクで<br/>自動マージが入" --> main[("main<br/>push 済み、仕様は done")]
-  gate -- "それ以外" --> pr["証拠つきの PR"]
-  pr --> dec["承認か差し戻し"]
+  gate -- "低リスクで<br/>自動マージが入" --> main[("リモートの main<br/>仕様は done")]
+  gate -- "それ以外" --> pr["PR<br/>証拠、チェックは verify と gate"]
+  pr --> dec["PR をマージ、<br/>または差し戻し"]
   dec -- "承認" --> main
   dec -- "差し戻し" --> stop
   classDef person fill:#fde8d8,stroke:#c2571a,color:#4a1f05
@@ -70,7 +70,7 @@ flowchart TD
 | 実装 | 実装役 | テスト、コード | なし |
 | 機械の検証 | `koba-verify` → `.koba/verify.sh` | `verify.log`、`result.json`（リスクの分類を含む） | なし |
 | 照合と証拠 | 検証役 | `report.md`、`verdict.json` | なし |
-| マージの関門 | `koba-merge` | `merge.json`。マージしたら、仕様を `done` にし、main を push し、worktree と作業ブランチを片付ける | 待ちになったものだけ、証拠を見て承認か差し戻し |
+| マージの関門 | `koba-merge` | `merge.json` と PR。必須のチェック `koba / verify` と `koba / gate` が通ると、リモートがマージする | 待ちになったものだけ、PR を見てマージか差し戻し |
 | 記録 | `/koba:record` | `.koba/log/*.md` | 手を入れたら 1 件書く |
 | 基盤の改善 | `/koba:retro` | koba への変更案 | 承認する |
 
@@ -89,14 +89,23 @@ flowchart TD
 
 ## マージの関門
 
-`koba-merge NNN` は次を確かめる。
+関門は 2 段ある。
+
+**ローカル：`koba-merge NNN`**（エージェントの終了後に `koba-run` が実行する）は次を確かめる。
 
 1. コミットされていない変更がない
-2. 今の状態で、検証がもう一度通る
+2. いまの状態で、検証がもう一度合格する
 3. 検証役が通していて、その後に検証の対象になる変更がない
-4. 元に戻しにくい変更（`.koba/config.json` の `human_review_paths`）を含まない
+4. 元に戻しにくい変更を含まない（`.koba/config.json` の `human_review_paths`）
 
-1〜3 を満たさなければマージしない。4 に当たるもの、または自動マージが切られているときは、人の承認を待つ。
+1〜3 を満たさなければ、そこで止まる。満たせば、作業ブランチの上で仕様を `done` にし、ブランチを push し、証拠のページを本文にした PR を作る。4 に当たるか、自動マージが切ってあれば、PR は人を待つ。そうでなければ、チェックが通りしだい自動でマージするよう、リモートに頼む。
+
+**リモート：main の必須チェック。** チェックが通った PR を通る以外に、main に入る道はない。
+
+- `koba / verify`：まっさらな実行環境で `.koba/verify.sh` を実行する
+- `koba / gate`：`koba/*` のブランチについて、仕様が main で承認されていること（ブランチの上だけでなく）、検証役が通していてその後に変更がないこと、合否を決めるファイルをブランチが変えていないことを確かめる。規則は main から読む
+
+人は、GitHub で PR をマージすることで承認する。コマンドラインからは次のとおり。
 
 ```bash
 koba-merge 001 --approve
@@ -106,6 +115,12 @@ koba-merge 001 --approve
 koba-merge 001 --reject "理由"
 ```
 
+`--approve` は PR をマージして、ローカルを片付ける。`--reject` は PR を閉じて、ブランチの上で仕様を承認済みに戻す。GitHub でマージした PR の片付けは、次の `koba-run` が行う。
+
+リモートがないとき（または `KOBA_OFFLINE=1`）は、`koba-merge` が唯一の関門で、ローカルでマージする。
+
+main への変更は、人のものも含めて、すべて PR を通る。仕様の承認は、`status: approved` にする PR をマージすること。
+
 自動マージ（`auto_merge`）は最初は切ってある。`merge.json` の `would_auto` に「入れていたら通っていたか」が残るので、人が差し戻した件数と比べて、入れる時期を決める。
 
 ## 仕組みで守っていること
@@ -114,12 +129,13 @@ koba-merge 001 --reject "理由"
 |---|---|
 | 承認済みの仕様、検証の設定、権限の設定 | 編集前の hook が禁止する |
 | 未検証のままの終了 | 終了前の hook が止める（3 回まで） |
-| main | `git merge`、main への push、強制 push を権限のルールで禁止し、`koba-merge` だけを通す |
+| main | リモートでは、ルールセットが PR とチェック `koba / verify`・`koba / gate` を必須にし、強制 push と削除を禁止する。ローカルでは、`git merge`、main への push、強制 push を権限のルールで禁止する |
 | 作業フォルダの外 | サンドボックス。外に出る抜け道（サンドボックスなしの再実行）は閉じてある |
 
 ## 知っている弱点
 
-- コマンドの文字列に対する禁止ルールは、書き方を変えるとすり抜ける。main を確実に守るには、リモートのブランチ保護が要る
+- コマンドの文字列に対する禁止ルールは、書き方を変えるとすり抜ける。main を守っているのはリモートのルールセット。ルールセットが使えないプラン（GitHub Free の非公開リポジトリ）では、main はローカルでしか守られない
+- 人は、自分の PR を自分でマージすることで承認する。PR の作成者と承認者が同じアカウントの間は、レビューの必須化は使えない
 - 編集前の hook が見ているのは Edit と Write だけ。シェルでの書き換えは止められない
 - `verdict.json` は、検証役の返事を親のエージェントが書き写す。書き換えを防ぐ仕組みはまだない
 - hook とコマンドは Node で動く
@@ -132,7 +148,15 @@ koba-merge 001 --reject "理由"
 ~/projects/koba/plugins/koba/bin/koba-init
 ```
 
-そのあと、`.koba/verify.sh` に検証を、`.koba/setup.sh` に worktree の準備を書き、`.koba/config.json` の `human_review_paths` を見直す。
+そのあと、検証を `.koba/verify.sh` に、worktree の準備を `.koba/setup.sh` に、CI の準備を `.koba/ci-setup.sh` に書き、`.koba/config.json` の `human_review_paths` を見直す。`koba-init` は `.github/workflows/koba.yml` も置く。導入した版の koba の関門を呼び出す、数行のファイル。
+
+そのワークフローが GitHub のリポジトリの既定のブランチに入ったら、関門のリモート側を設定する（`gh` が要る。管理者としてログインしていること）。
+
+```bash
+~/projects/koba/plugins/koba/bin/koba-init --github
+```
+
+既定のブランチで PR とチェック `koba / verify`・`koba / gate` を必須にし、強制 push と削除を禁止し、自動マージを許可し、マージ済みのブランチを削除する設定になる。手で登録するものはない。
 
 仕様を書くとき：
 
