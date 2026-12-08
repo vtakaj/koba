@@ -91,8 +91,13 @@ export function tryGit(dir, args) {
 
 // コミットされていないファイル（.koba/run/ を除く）。
 function uncommittedFiles(dir) {
-  const out = tryGit(dir, ['status', '--porcelain=v1', '-uall', '-z']);
-  if (out === null) return [];
+  // tryGit は前後の空白を削るので使わない（先頭の状態欄が空白のとき、パスの 1 文字目が欠ける）。
+  let out;
+  try {
+    out = git(dir, ['status', '--porcelain=v1', '-uall', '-z']);
+  } catch {
+    return [];
+  }
   const files = [];
   const parts = out.split('\0').filter(Boolean);
   for (let i = 0; i < parts.length; i++) {

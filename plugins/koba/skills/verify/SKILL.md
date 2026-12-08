@@ -8,7 +8,7 @@ argument-hint: "[仕様の ID]"
 
 ## 手順
 
-1. `koba-verify NNN` を実行する。プロジェクトの `.koba/verify.sh` が走り、`.koba/evidence/NNN/` に `verify.log` と `result.json` が残る。不合格ならここで終わり、失敗の箇所を報告する。
+1. `koba-verify NNN` を実行する。`koba-verify` は 1 回の Bash で単独で実行する（`;`、`&&`、パイプ、リダイレクト、`cd` を付けない）。ブラウザを使う検証はサンドボックスの外でしか動かず、他のコマンドとまとめると、全体がサンドボックスの中で実行されて落ちる。結果は、別のコマンドで `.koba/evidence/NNN/result.json` と `verify.log` を読む。プロジェクトの `.koba/verify.sh` が走り、`.koba/evidence/NNN/` に `verify.log` と `result.json` が残る。不合格ならここで終わり、失敗の箇所を報告する。
 2. `koba:verifier` に、仕様のファイルのパスと証拠のフォルダのパスを渡す。実装の経緯や、実装役の報告は渡さない。
 3. 検証役の返事をもとに、`.koba/evidence/NNN/report.md` を次の形で書く。
 4. 検証役の総合の判定を、`.koba/evidence/NNN/verdict.json` に書く。`head` は `git rev-parse HEAD` の値。`koba-merge` は、この判定が `pass` で、かつ `head` の後に検証の対象になる変更がないことを確かめる。

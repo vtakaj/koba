@@ -27,6 +27,9 @@
         "api.github.com"
       ],
       "allowLocalBinding": true
-    }
+    },
+    "excludedCommands": [
+      "koba-verify *"
+    ]
   }
 }
