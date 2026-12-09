@@ -117,7 +117,7 @@ koba-merge 001 --approve
 koba-merge 001 --reject "reason"
 ```
 
-`--approve` merges the pull request and cleans up locally; `--reject` closes it and reopens the spec on the branch. After merging a pull request on GitHub, `koba-sync` brings the local side up to date: it fast-forwards the local main and removes the worktrees and local `koba/*` branches whose work is merged. The next `koba-run` does the same before it starts.
+`--approve` merges the pull request and cleans up locally; `--reject` closes it and reopens the spec on the branch. After merging a pull request on GitHub, `koba-sync` brings the local side up to date: it fast-forwards the local main and removes the worktrees and local `koba/*` branches whose work is merged. The next `koba-run` does the same before it starts. Both end by printing how many records are still `status: open`: nothing starts a retro by itself, so that line is the cue to run `/koba:retro`.
 
 ```bash
 koba-sync

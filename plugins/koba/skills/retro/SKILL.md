@@ -1,6 +1,6 @@
 ---
 name: retro
-description: Reads and classifies the accumulated records (.koba/log/) and puts together proposed changes to the koba foundation. Use when told "do a retrospective" or "propose improvements to koba" (Japanese, e.g. 「振り返りをして」「koba の改善案を出して」), or when 2 records of the same kind have accumulated.
+description: Reads and classifies the accumulated records (.koba/log/) and puts together proposed changes to the koba foundation. Use when told "do a retrospective" or "propose improvements to koba" (Japanese, e.g. 「振り返りをして」「koba の改善案を出して」), or when `koba-sync` or `koba-run` reports open records.
 ---
 
 # retro — turn records into improvement proposals for koba
@@ -23,6 +23,12 @@ description: Reads and classifies the accumulated records (.koba/log/) and puts 
    - Which number in the next work item will confirm that it is fixed
 5. `app-specific` records are not fed back to koba. Present them separately, as proposals for the app's CLAUDE.md or lint.
 6. Show the user the list. Changes to koba are made in the koba repository only for those the user approved.
+
+## When it runs
+
+Nothing starts a retro by itself. `koba-sync` (after each merge) and `koba-run` (at its end) print the number of open records and name this skill, and `/koba:implement` ends its report with a draft retro for the records its run wrote. When you see that line and a human is present, offer the retro then: do not leave it for "the next retro".
+
+Not everything that should become a record is written by an agent in a run: a check that fails after the merge, or a human fixing something by hand between runs, has nobody to write it. When you learn of one, write the record with `/koba:record` first.
 
 ## When changing koba
 

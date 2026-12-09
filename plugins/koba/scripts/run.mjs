@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PLUGIN_ROOT, git, kobaVersion, loadConfig, syncWithRemote, tryGit, writeJson } from './lib.mjs';
+import { PLUGIN_ROOT, git, kobaVersion, loadConfig, openRecords, openRecordsNotice, syncWithRemote, tryGit, writeJson } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -162,4 +162,7 @@ if (online && merge?.decision === 'blocked') {
 
 console.log(`\nkoba-run: Claude Code exit code ${run.status}, merge decision ${merge ? merge.decision : 'none'}`);
 console.log(`Evidence: ${join(evidenceDir, 'report.md')}`);
+// The records on this branch that wait for a retro, those this run wrote included.
+const notice = openRecordsNotice(openRecords(worktree));
+if (notice) console.log(`koba-run: ${notice}`);
 process.exit(gate.status ?? 1);

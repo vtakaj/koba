@@ -117,7 +117,7 @@ koba-merge 001 --approve
 koba-merge 001 --reject "理由"
 ```
 
-`--approve` は PR をマージして、ローカルを片付ける。`--reject` は PR を閉じて、ブランチの上で仕様を承認済みに戻す。GitHub で PR をマージしたあとは、`koba-sync` でローカルを追随させる。ローカルの main を進め、マージ済みの worktree とローカルの `koba/*` ブランチを消す。次の `koba-run` も、始める前に同じことを行う。
+`--approve` は PR をマージして、ローカルを片付ける。`--reject` は PR を閉じて、ブランチの上で仕様を承認済みに戻す。GitHub で PR をマージしたあとは、`koba-sync` でローカルを追随させる。ローカルの main を進め、マージ済みの worktree とローカルの `koba/*` ブランチを消す。次の `koba-run` も、始める前に同じことを行う。`koba-sync` と `koba-run` は、最後に、まだ振り返っていない記録（`status: open`）の件数を表示する。振り返りを自動で始める仕組みはないので、この表示が `/koba:retro` を回す合図になる。
 
 ```bash
 koba-sync

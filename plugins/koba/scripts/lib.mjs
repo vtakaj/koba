@@ -230,3 +230,29 @@ export function syncWithRemote(top, config, log = () => {}) {
   }
   return { removed };
 }
+
+// The records in .koba/log/ that are still `status: open`: what a retro has not yet turned into a change to koba or
+// rejected. Read from a git ref when one is given (the base branch, whatever is checked out), else from the files.
+// Nothing starts a retro by itself, so the commands a human runs anyway report these (record 2026-12-09-04's retro).
+export function openRecords(dir, ref = null) {
+  const logDir = join('.koba', 'log');
+  const names = ref
+    ? (tryGit(dir, ['ls-tree', '--name-only', `${ref}:${logDir}`]) ?? '').split('\n')
+    : existsSync(join(dir, logDir)) ? readdirSync(join(dir, logDir)) : [];
+  const records = [];
+  for (const name of names.filter((n) => n.endsWith('.md') && !n.startsWith('_')).sort()) {
+    const text = ref ? tryGit(dir, ['show', `${ref}:${logDir}/${name}`]) : readFileSync(join(dir, logDir, name), 'utf8');
+    const head = /^---\n([\s\S]*?)\n---/.exec(text ?? '')?.[1] ?? '';
+    if (!/^status:\s*open\b/m.test(head)) continue;
+    const field = (key) => new RegExp(`^${key}:\\s*(\\S+)`, 'm').exec(head)?.[1] ?? '';
+    records.push({ id: field('id') || name.replace(/\.md$/, ''), kind: field('kind'), spec: field('spec') });
+  }
+  return records;
+}
+
+// One line for the human: how many records wait for a retro, and what to run. Empty when there are none.
+export function openRecordsNotice(records) {
+  if (records.length === 0) return '';
+  const ids = records.map((r) => r.id).join(', ');
+  return `${records.length} open record${records.length === 1 ? '' : 's'} in .koba/log (${ids}). Run /koba:retro to turn ${records.length === 1 ? 'it' : 'them'} into proposed changes to koba.`;
+}

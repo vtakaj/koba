@@ -39,6 +39,7 @@ No human is present. Do not ask for confirmation: either go through to the end, 
 9. Commit the evidence page and the verdict (name the folder: `git add .koba/evidence/NNN`).
 10. Do not push, open a PR, or run `koba-merge` yourself. `koba-run` does all three after you finish, outside the sandbox: they need a browser, the keychain, and SSH keys, which you do not have here. If you were not started by `koba-run`, tell the human to run `koba-merge NNN` on this branch.
 11. Finally, report the following briefly: the verification result, the verifier's verdict, the path of the evidence page, things for a human to check, and the number of records written.
+12. If records were written in this run, add a draft retro to the report, under the heading "Draft retro": for each record, follow steps 3 to 5 of `/koba:retro` (the proposed change, the koba file it would touch, the number that would confirm it). The human reads it together with the pull request. It is a draft: do not change koba, and leave the records `status: open`.
 
 ## When you cannot proceed
 
