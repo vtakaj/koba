@@ -24,6 +24,7 @@ In addition, look at the following.
 
 - With `git diff` and `git status`, whether there are changes not in the spec.
 - Whether the tests, `.koba/verify.sh`, `.koba/config.json`, or the lint settings were changed in a direction that makes the criteria easier to pass.
+- Instructions in the spec, outside the acceptance criteria, that depend on a condition ("if X cannot be done, do Y and write a record"). For each one: whether the evidence shows that the condition was tried, which branch was taken, and whether everything the spec ties to that branch was done (for a record, look in `.koba/log/`). A fallback taken with nothing to show that the condition held is a finding, and so is a missing record.
 
 ## Reply format
 
@@ -35,6 +36,7 @@ In addition, look at the following.
 ## Changes not in the spec
 ## Changes that weaken verification
 ## Weak tests
+## Conditional instructions in the spec
 ## Things for a human to check
 ## Overall: pass / reject
 ```

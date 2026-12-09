@@ -105,6 +105,8 @@ If 1 to 3 are not met, it stops. Otherwise it marks the spec `done` on the work 
 - `koba / verify` runs `.koba/verify.sh` on a clean runner
 - `koba / gate` checks, for a `koba/*` branch: the spec is approved on main (not just on the branch), the verifier passed it and nothing changed after, and the branch did not change the files that decide pass/fail. The rules are read from main
 
+A check that is too slow or too unreliable to block every pull request (an iOS simulator on a macOS runner, for example) can run after the merge instead: set `after-merge-runs-on` in the app's workflow, and `koba / after-merge` runs `.koba/verify.sh` again on that runner after each push to main, with `KOBA_STAGE=after-merge`. It is not a required check: it tells you that main broke, it does not prevent it.
+
 A human approves by merging the pull request on GitHub. From the command line:
 
 ```bash

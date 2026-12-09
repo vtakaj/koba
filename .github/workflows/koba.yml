@@ -2,6 +2,10 @@
 # (see plugins/koba/templates/.github/workflows/koba.yml), and makes its two jobs required checks on main.
 #   verify: runs the app's own verification (.koba/verify.sh), the same one koba-verify runs locally
 #   gate:   checks koba's conditions for a work branch (spec approved on main, verifier passed, nothing changed after)
+# A third job is off unless the app asks for it, and is not meant to be a required check:
+#   after-merge: runs the verification again after a push to the base branch, on another runner (for checks that
+#                are too slow or too unreliable to block every pull request, such as an iOS simulator on macOS).
+#                It sets KOBA_STAGE=after-merge and keeps the evidence as an artifact
 name: koba
 on:
   workflow_call:
@@ -25,6 +29,16 @@ on:
         type: number
         required: false
         default: 20
+      after-merge-runs-on:
+        description: If set, run the verification again on this runner after each push (not on pull requests)
+        type: string
+        required: false
+        default: ''
+      after-merge-timeout-minutes:
+        description: The time limit of the after-merge job, in minutes
+        type: number
+        required: false
+        default: 30
 permissions:
   contents: read
 jobs:
@@ -65,3 +79,29 @@ jobs:
         env:
           KOBA_HEAD_REF: ${{ github.head_ref }}
           KOBA_BASE_REF: origin/${{ github.base_ref || github.event.repository.default_branch }}
+  after-merge:
+    if: github.event_name == 'push' && inputs.after-merge-runs-on != ''
+    runs-on: ${{ inputs.after-merge-runs-on }}
+    timeout-minutes: ${{ inputs.after-merge-timeout-minutes }}
+    env:
+      KOBA_STAGE: after-merge
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: inputs.node-version != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+      - name: Set up (.koba/ci-setup.sh)
+        run: if [ -f .koba/ci-setup.sh ]; then bash .koba/ci-setup.sh; fi
+      - name: Verify (.koba/verify.sh)
+        run: bash .koba/verify.sh
+        env:
+          KOBA_EVIDENCE_DIR: ${{ runner.temp }}/evidence
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: koba-after-merge-evidence
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: ignore

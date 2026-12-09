@@ -2,6 +2,16 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.6.0 (2026-12-09)
+
+Retro after spec 004, the first cycle on a native app (kotonoha records 2026-12-09-01, 02, 03).
+
+- The reusable workflow gains an optional third job, `after-merge` (`after-merge-runs-on`, `after-merge-timeout-minutes`): after a push to the base branch it runs the verification again on another runner, with `KOBA_STAGE=after-merge`, and keeps the evidence as an artifact. It is for checks too slow or too unreliable to block every pull request: on a macOS runner the iOS check took 16 to 19 minutes and two of three runs failed for reasons outside the app (record 01). It is not a required check: a failure is noticed after the merge, not before
+- A spec's instruction that depends on a condition ("if X cannot be done, do Y and write a record") was followed halfway: the fallback was taken without trying X, and no record was written until the verifier noticed (record 02). The implementer is told to try the condition and report each such instruction; the verifier checks them as a rule and reports them under their own heading; the spec skill asks for the evidence to be named. Instructions and a verifier rule, not a hook
+- The implementer writes a record when it repairs the environment by hand to get verification through. In spec 004 it deleted and regenerated a stale `ios/` project, and only mentioned it in its report; the cause was found later from the transcript (record 03). An instruction
+- The reason given for running `koba-verify` alone named only a browser; it now says "a browser, a simulator, or the like". koba does not know what an app's verification starts
+- New record kind `note`, for a record that a spec asks for when work did not stop. The stop gate does not count it: until now any record newer than the changes let an agent finish without verification, which a note must not do
+
 ## v0.5.0 (2026-12-09)
 
 The first app that is not a web app: kotonoha moves to native apps built with Expo, verified on an iOS simulator (kotonoha decision 001).
