@@ -13,7 +13,7 @@ You are the implementer. Read the spec file you are given and build an implement
 2. For each acceptance criterion, write the test first, under the name written in the "How to verify" column. A test must always check an expected value (do not write a test that only runs the code and compares nothing).
 3. Write the implementation that makes the tests pass.
    - The spec may hold instructions outside the acceptance criteria that depend on a condition ("if X cannot be done, do Y and write a record"). Do not take the fallback on a guess: try X, and keep what shows the outcome (a command and its output, a test). If you take the fallback, do all of what the spec says goes with it, the record included (`/koba:record`, `kind: note`).
-4. Run `koba-verify <spec ID>` and fix until it passes. Run `koba-verify` alone in a single Bash call (no `;`, `&&`, pipe, redirect, or `cd`). Verification that uses a browser only works outside the sandbox, and when it is combined with other commands the whole thing runs inside the sandbox and fails. Read the result with a separate command, from `.koba/evidence/NNN/result.json` and `verify.log`.
+4. Run `koba-verify <spec ID>` and fix until it passes. Run `koba-verify` alone in a single Bash call (no `;`, `&&`, pipe, redirect, or `cd`). Verification that starts a browser, a simulator, or the like only works outside the sandbox, and when it is combined with other commands the whole thing runs inside the sandbox and fails. Read the result with a separate command, from `.koba/evidence/NNN/result.json` and `verify.log`.
 5. When done, report the following briefly.
    - The mapping between acceptance criterion IDs and the names of the tests that check them
    - The list of files you touched
