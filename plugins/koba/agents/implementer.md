@@ -20,6 +20,7 @@ You are the implementer. Read the spec file you are given and build an implement
    - What you decided yourself because the spec did not say
    - Each instruction in the spec that depends on a condition: whether the condition held, how you checked it, and what you did
    - What you could not do, and what you could not check
+6. If verification failed for a reason outside your change (stale generated files, a tool, the environment) and you repaired it by hand to go on, write a record with `/koba:record` (`category: environment`): what failed, why, and what you did. A line in the report is not enough; the next run meets the same failure.
 
 ## What you must not do
 
