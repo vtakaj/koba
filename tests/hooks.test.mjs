@@ -464,6 +464,23 @@ test('sync: keeps a worktree with uncommitted changes, and refuses when the loca
   assert.match(r.stderr, /through pull requests/);
 });
 
+test('sync: names the open records on the base branch, whatever is checked out; says nothing when there are none', () => {
+  const { dir, main } = makeRemoteProject();
+  assert.doesNotMatch(node('sync.mjs', dir).stdout, /open record/);
+  const record = (id, kind, status) => `---\nid: ${id}\nkind: ${kind}\nspec: 002\nstatus: ${status}   # open / merged / rejected\n---\n\n## What happened\nstatus: open\n`;
+  main('switch', '-q', '-c', 'records');
+  write(dir, '.koba/log/2026-01-01-01.md', record('2026-01-01-01', 'stopped', 'open'));
+  write(dir, '.koba/log/2026-01-01-02.md', record('2026-01-01-02', 'escaped', 'merged'));
+  write(dir, '.koba/log/2026-01-01-03.md', record('2026-01-01-03', 'note', 'open'));
+  write(dir, '.koba/log/_template.md', record('YYYY-MM-DD-NN', 'stopped', 'open'));
+  main('add', '.koba/log');
+  main('commit', '-q', '-m', 'records');
+  main('push', '-q', 'origin', 'records:main'); // merged on the remote; the local checkout stays on another branch
+  const r = node('sync.mjs', dir);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /2 open records in \.koba\/log \(2026-01-01-01, 2026-01-01-03\)\. Run \/koba:retro/);
+});
+
 test('run: refuses to start when the local main has commits that did not go through the remote', () => {
   const { dir, main } = makeRemoteProject();
   write(dir, 'note.txt', 'direct commit\n');

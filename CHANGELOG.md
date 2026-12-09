@@ -2,6 +2,13 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.7.0 (2026-12-09)
+
+Retro after the first `after-merge` run (kotonoha record 2026-12-09-04), and a gap in how a retro starts.
+
+- Nothing started a retro: the skill said it runs "when 2 records of the same kind have accumulated", and nothing counted. It ran when a human remembered to ask. `koba-sync` and `koba-run` now end by printing the open records and naming `/koba:retro`; `koba-sync` reads them from the base branch on the remote, whatever is checked out. `/koba:implement` ends its report with a draft retro for the records its run wrote. The retro itself is unchanged: proposals, and a human approves each change to koba
+- An acceptance criterion asked an E2E flow for something the project's own testing rules ruled out (a screenshot that depended on timing). The implementer followed the criterion, the verifier passed it, and the flow failed on a slower machine after the merge (record 04). The verifier now checks criteria and tests against the testing rules in the project's `CLAUDE.md` and reports conflicts under their own heading; the spec skill asks for `CLAUDE.md` to be read before the criteria are written. Instructions and a verifier rule, not a hook
+
 ## v0.6.0 (2026-12-09)
 
 Retro after spec 004, the first cycle on a native app (kotonoha records 2026-12-09-01, 02, 03).

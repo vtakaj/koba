@@ -11,7 +11,7 @@ Write one spec per work item. Do not implement.
 
 1. Read the work item (the user's request, or a file in `work-items/`). Do not fill gaps with guesses: write them as questions under "Decisions for a human".
 2. Copy `specs/_template.md` to create `specs/NNN-short-name.md`. NNN is the highest existing number plus 1.
-3. Write the acceptance criteria. One row is one criterion, and each has a "How to verify".
+3. Write the acceptance criteria. One row is one criterion, and each has a "How to verify". Read the project's `CLAUDE.md` first: a criterion must not ask for a test that the project's own testing rules rule out (kotonoha record 2026-12-09-04). This holds for a spec written by hand as well.
    - Make "How to verify" something a machine can pass or fail (a test name, an E2E scenario, a command's exit code).
    - When you allow a fallback ("if X cannot be done, do Y"), say what shows that X was tried, and what goes with the fallback (for example a `kind: note` record). An instruction that depends on a condition and names no evidence gets skipped (kotonoha record 2026-12-09-02).
    - Do not write things that cannot be passed or failed, such as "easy to use" or "works correctly".
