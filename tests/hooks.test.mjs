@@ -164,6 +164,14 @@ test('stop-gate: allows when a record of why work stopped is newer than the chan
   assert.equal(stopGate(dir).status, 0);
 });
 
+test('stop-gate: a note is not a reason to finish without verification', async () => {
+  const dir = makeProject();
+  write(dir, 'src/app.ts', 'export const a = 1;\n');
+  await new Promise((r) => setTimeout(r, 20));
+  write(dir, '.koba/log/2026-01-01-01.md', '---\nid: 2026-01-01-01\nkind: note             # stopped / human_fix / escaped / note\n---\n');
+  assert.equal(stopGate(dir).status, 2);
+});
+
 test('verify: keeps the result, the evidence, and the koba version', () => {
   const dir = makeProject({ verify: 'echo ok > "$KOBA_EVIDENCE_DIR/proof.txt"' });
   write(dir, 'src/app.ts', 'export const a = 1;\n');

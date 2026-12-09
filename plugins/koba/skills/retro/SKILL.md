@@ -9,7 +9,7 @@ description: Reads and classifies the accumulated records (.koba/log/) and puts 
 
 1. Read the records in `.koba/log/` that are `status: open`.
 2. Count them by `category` and `where` (the stage where it happened). Also produce these numbers.
-   - The number of `stopped`, `human_fix`, and `escaped` per spec
+   - The number of `stopped`, `human_fix`, and `escaped` per spec. Count `note` records apart: they are not stops
    - Causes that occurred 2 or more times
    - From `.koba/evidence/*/merge.json`: the number with `would_auto` true, and how many of those a human rejected (used to judge when to turn on auto-merge)
    - From `.koba/evidence/*/run.json`: time and cost per item

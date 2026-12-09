@@ -50,6 +50,7 @@ argument-hint: "[spec ID]"
 
 - Weak tests (not checking an expected value, and so on)
 - Points that could not be checked from the evidence
+- Conditional instructions in the spec: which branch was taken, and what shows it
 
 ## Things for a human to check
 

@@ -13,6 +13,7 @@ Write one spec per work item. Do not implement.
 2. Copy `specs/_template.md` to create `specs/NNN-short-name.md`. NNN is the highest existing number plus 1.
 3. Write the acceptance criteria. One row is one criterion, and each has a "How to verify".
    - Make "How to verify" something a machine can pass or fail (a test name, an E2E scenario, a command's exit code).
+   - When you allow a fallback ("if X cannot be done, do Y"), say what shows that X was tried, and what goes with the fallback (for example a `kind: note` record). An instruction that depends on a condition and names no evidence gets skipped (kotonoha record 2026-12-09-02).
    - Do not write things that cannot be passed or failed, such as "easy to use" or "works correctly".
    - For time-dependent behavior, write that it is checked by advancing the clock. Do not write it so that real time has to pass.
 4. If hard-to-undo decisions are included (data shape, visibility, authentication, public APIs, adding dependencies), list them in the `irreversible` field.

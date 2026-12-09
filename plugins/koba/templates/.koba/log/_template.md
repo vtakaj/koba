@@ -1,6 +1,6 @@
 ---
 id: YYYY-MM-DD-NN
-kind: stopped            # stopped / human_fix / escaped
+kind: stopped            # stopped / human_fix / escaped / note
 spec: NNN
 factory_version: v0.0.0
 where: implement         # spec / implement / verify / evidence / commit / other

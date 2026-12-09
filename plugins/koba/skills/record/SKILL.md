@@ -1,6 +1,6 @@
 ---
 name: record
-description: Records each "stopped", "a human fixed it", or "slipped past verification" that happens during work, one file per case. Use when an agent escalates a decision to a human, when a human fixed something by hand, or when a defect is found after verification passed. Japanese triggers include 「止まった理由を記録して」「人が直した」「検証をすり抜けた」.
+description: Records each "stopped", "a human fixed it", "slipped past verification", or note a spec asks for, one file per case. Use when an agent escalates a decision to a human, when a human fixed something by hand, or when a defect is found after verification passed. Japanese triggers include 「止まった理由を記録して」「人が直した」「検証をすり抜けた」.
 ---
 
 # record — record why work stopped
@@ -14,6 +14,9 @@ These records are the only input for improving the foundation (koba). Write one 
 | `stopped` | The agent could not proceed and escalated to a human (does not pass after 3 fixes, the spec is missing something, a hook stopped it) |
 | `human_fix` | A human fixed it by hand, or added instructions to have it fixed |
 | `escaped` | After verification passed, a human found a defect or a difference from the spec |
+| `note` | The spec asks for a record when something happens ("if X, do Y and write a record"), and it happened. The work went on |
+
+A `note` does not let you finish without verification: only the other three say that work stopped or went wrong.
 
 ## Steps
 

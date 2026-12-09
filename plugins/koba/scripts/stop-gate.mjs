@@ -2,9 +2,10 @@
 // Finishing is allowed in any of these cases.
 // - There are no changes subject to verification
 // - The current changes have the same content as when verification passed
-// - A record of why work stopped (.koba/log/) was written after the last change
+// - A record of why work stopped (.koba/log/) was written after the last change. A `kind: note` record does not
+//   count: it says the work went on, so it is no reason to finish without verification
 // - The same session has been blocked the maximum number of times (a safety valve against blocking forever)
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fingerprint, loadConfig, newestMtime, pendingChanges, projectDir, readJson, readStdinJson, writeJson } from './lib.mjs';
 
@@ -25,7 +26,8 @@ if (verified?.ok && verified.fingerprint === fingerprint(dir, files)) process.ex
 
 const logDir = join(dir, '.koba', 'log');
 if (existsSync(logDir)) {
-  const logs = readdirSync(logDir).filter((f) => f.endsWith('.md') && !f.startsWith('_'));
+  const isNote = (f) => /^kind:\s*note\b/m.test(readFileSync(join(logDir, f), 'utf8').slice(0, 600));
+  const logs = readdirSync(logDir).filter((f) => f.endsWith('.md') && !f.startsWith('_') && !isNote(f));
   const newestLog = Math.max(0, ...logs.map((f) => statSync(join(logDir, f)).mtimeMs));
   if (newestLog > newestMtime(dir, files)) process.exit(0);
 }
