@@ -136,7 +136,10 @@ const evidenceDir = join(worktree, '.koba', 'evidence', specId);
 mkdirSync(evidenceDir, { recursive: true });
 const { result: text, ...meta } = summary;
 // Evidence is committed and may be published: do not leave the local home path (it contains the user name) in it.
-const redact = (value) => JSON.parse(JSON.stringify(value).split(JSON.stringify(homedir()).slice(1, -1)).join('~'));
+// The home path also appears with its slashes turned into dashes, in the folders Claude Code names after the project
+// (/private/tmp/claude-NNN/-Users-name-projects-app/...), which show up in the commands of permission denials.
+const homeForms = [JSON.stringify(homedir()).slice(1, -1), homedir().replaceAll('/', '-')];
+const redact = (value) => JSON.parse(homeForms.reduce((text, form) => text.split(form).join('~'), JSON.stringify(value)));
 writeJson(join(evidenceDir, 'run.json'), redact({ spec: specId, exit_code: run.status, wall_ms: Date.now() - startedAt, koba: kobaVersion(), ...meta }));
 if (typeof text === 'string') writeFileSync(join(evidenceDir, 'run.md'), redact(text) + '\n');
 
