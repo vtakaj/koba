@@ -288,6 +288,29 @@ test('run: creates and sets up a worktree only for an approved spec', () => {
   assert.equal(node('run.mjs', dir, ['002', '--dry-run']).status, 0, 'the second run uses the same worktree');
 });
 
+test('run: a spec amended on main after the work branch was cut is brought into the worktree, or the run stops', () => {
+  const dir = makeProject();
+  const git = gitIn(dir);
+  assert.equal(node('run.mjs', dir, ['002', '--dry-run']).status, 0);
+  const worktree = join(dirname(dir), `${basename(dir)}.koba`, '002');
+  const amend = (line) => {
+    write(dir, 'specs/002-approved.md', `${readFileSync(join(dir, 'specs/002-approved.md'), 'utf8')}\n${line}\n`);
+    git('commit', '-q', '-am', `amend spec 002: ${line}`);
+  };
+  amend('AC-9 amended');
+  const r = node('run.mjs', dir, ['002', '--dry-run']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /the spec changed on main/);
+  assert.match(readFileSync(join(worktree, 'specs/002-approved.md'), 'utf8'), /AC-9 amended/);
+  assert.doesNotMatch(node('run.mjs', dir, ['002', '--dry-run']).stdout, /the spec changed on main/, 'nothing to bring in the second time');
+  amend('AC-10 amended');
+  write(worktree, 'src/half-done.ts', 'export const a = 1;\n');
+  const stopped = node('run.mjs', dir, ['002', '--dry-run']);
+  assert.equal(stopped.status, 2, stopped.stdout + stopped.stderr);
+  assert.match(stopped.stderr, /uncommitted changes/);
+  assert.doesNotMatch(readFileSync(join(worktree, 'specs/002-approved.md'), 'utf8'), /AC-10 amended/);
+});
+
 test('run: approval is checked on the spec committed to main (uncommitted rewrites are not looked at)', () => {
   const dir = makeProject();
   write(dir, 'specs/001-draft.md', '---\nid: 001\nstatus: approved\n---\n');

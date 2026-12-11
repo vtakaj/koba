@@ -16,8 +16,10 @@ Write one spec per work item. Do not implement.
    - When you allow a fallback ("if X cannot be done, do Y"), say what shows that X was tried, and what goes with the fallback (for example a `kind: note` record). An instruction that depends on a condition and names no evidence gets skipped (kotonoha record 2026-12-09-02).
    - Do not write things that cannot be passed or failed, such as "easy to use" or "works correctly".
    - For time-dependent behavior, write that it is checked by advancing the clock. Do not write it so that real time has to pass.
+   - Go through the work item's "What is already decided" line by line: each decision that the implementation must show (a color, a word, a limit) gets a criterion, or goes under "Out of scope". A decision with no criterion is not built (kotonoha record 2026-12-11-02: the work item named a button color, no criterion did, and the first run left the old color).
 4. If hard-to-undo decisions are included (data shape, visibility, authentication, public APIs, adding dependencies), list them in the `irreversible` field.
-5. Leave it at `status: draft`, show it to the user, and ask for approval. Show three things: the purpose, the acceptance criteria table, and the decisions for a human.
+5. Before offering it for approval, have the draft cross-checked: call the `koba:verifier` agent with the path of the draft spec and the words "check this draft spec". It reads the project's `CLAUDE.md` and reports criteria that conflict with the project's testing rules, and criteria that cannot be passed or failed. Fix what it reports and call it again until it reports none; if you disagree with a finding, keep the criterion and write the disagreement under "Decisions for a human". Reading `CLAUDE.md` yourself in step 3 is not enough: the author of a criterion is the one least likely to see its conflict, and a conflict found after approval costs a whole run (kotonoha record 2026-12-11-02).
+6. Leave it at `status: draft`, show it to the user, and ask for approval. Show four things: the purpose, the acceptance criteria table, the decisions for a human, and the result of the cross-check in step 5.
 
 ## Approval
 

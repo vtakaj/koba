@@ -2,6 +2,14 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.7.3 (2026-12-11)
+
+Retro after spec 006 (kotonoha record 2026-12-11-02). Spec 006 was approved with a criterion that asked an E2E flow for a screenshot of a state that lasts 5 seconds, against the project's testing rule. The verifier caught it, after a whole run. The spec was amended, and the second run needed a merge by hand.
+
+- The spec skill has the draft cross-checked by the verifier before it is offered for approval, and the verifier has a mode for a draft spec with no evidence. The wording added in v0.7.0 ("read `CLAUDE.md` first") did not prevent the same mistake a second time (records 2026-12-09-04 and 2026-12-11-02), so this is a step with a second reader, not more wording for the author. A verification step. What confirms it: the number of runs the verifier rejects for a conflict with the project's testing rules (1 in spec 006; 0 is the target)
+- The spec skill goes through the work item's decisions one by one: each gets a criterion or goes out of scope. In spec 006 the work item named a button color and no criterion did; the first run left the old color. An instruction
+- `koba-run` brings the base branch into an existing work branch when the spec on the base branch differs from the one in the worktree, and stops in the preflight when the worktree has uncommitted changes or the merge does not apply. Before, the agent read the old spec in the worktree while the gate read the amended one. A decision rule in the launcher, with a test
+
 ## v0.7.2 (2026-12-11)
 
 Retro after spec 005 (kotonoha record 2026-12-11-01).
