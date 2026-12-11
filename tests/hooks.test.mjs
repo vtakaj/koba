@@ -470,6 +470,69 @@ test('run: brings the local main up to date from the remote and removes worktree
   assert.equal(main('branch', '--list', 'koba/002-approved').trim(), '');
 });
 
+// For the queue: a stand-in for Claude Code that commits a file and leaves the verifier's pass, and a GitHub CLI whose
+// "human" merges a pull request (moves the remote's main to the work branch) the first time its state is asked for.
+function fakeQueueTools({ humanMerges = true } = {}) {
+  const bin = realpathSync(mkdtempSync(join(tmpdir(), 'koba-queue-')));
+  writeFileSync(join(bin, 'claude'), `#!/usr/bin/env bash
+[ "$1" = "--version" ] && exit 0
+id="\${2##* }"
+mkdir -p src ".koba/evidence/$id"
+echo "export const s$id = 1;" > "src/s$id.ts"
+git add src && git commit -q -m "spec $id"
+echo "{\\"spec\\":\\"$id\\",\\"verdict\\":\\"pass\\",\\"head\\":\\"$(git rev-parse HEAD)\\"}" > ".koba/evidence/$id/verdict.json"
+echo '{"result":"done"}'
+`, { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), `#!/usr/bin/env bash
+case "$1 $2" in
+  "auth status") exit 0 ;;
+  "pr create") echo "https://example.invalid/pull/1" ;;
+  "pr view") case "$*" in
+    *url,state*) exit 1 ;;
+    *) ${humanMerges ? 'git push -q origin "refs/heads/$3:refs/heads/main" && echo MERGED' : 'echo CLOSED'} ;;
+  esac ;;
+esac
+`, { mode: 0o755 });
+  return { PATH: `${bin}:${process.env.PATH}`, KOBA_QUEUE_POLL_MS: '10' };
+}
+
+function makeQueueProject() {
+  const dir = makeProject();
+  const main = gitIn(dir);
+  write(dir, 'specs/003-next.md', '---\nid: 003\nstatus: approved\n---\n');
+  main('add', '-A');
+  main('commit', '-q', '-m', 'spec 003 approved');
+  const remote = realpathSync(mkdtempSync(join(tmpdir(), 'koba-remote-')));
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
+  main('remote', 'add', 'origin', remote);
+  main('push', '-q', '-u', 'origin', 'main');
+  return { dir, main };
+}
+
+test('run: several specs run one after another, each after the pull request of the one before it is merged', () => {
+  const { dir, main } = makeQueueProject();
+  const r = node('run.mjs', dir, ['002', '003'], { env: fakeQueueTools() });
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.match(r.stdout, /queue 1\/2: spec 002[\s\S]*spec 002 is merged[\s\S]*queue 2\/2: spec 003/);
+  const second = join(dirname(dir), `${basename(dir)}.koba`, '003');
+  assert.ok(existsSync(join(second, 'src/s002.ts')), 'the second spec was built on the merged work of the first');
+  assert.ok(existsSync(join(second, 'src/s003.ts')));
+  assert.ok(existsSync(join(dir, 'src/s002.ts')) && !existsSync(join(dir, 'src/s003.ts')), 'main has the first, and the last still waits for its merge');
+  assert.equal(main('branch', '--list', 'koba/002-approved').trim(), '', 'the finished branch of the first is removed');
+});
+
+test('run: the queue starts nothing when one of its specs is not approved, and stops when a pull request is closed', () => {
+  const { dir } = makeQueueProject();
+  const notApproved = node('run.mjs', dir, ['002', '001'], { env: fakeQueueTools() });
+  assert.equal(notApproved.status, 64, notApproved.stdout + notApproved.stderr);
+  assert.match(notApproved.stderr, /Nothing was started/);
+  assert.ok(!existsSync(join(dirname(dir), `${basename(dir)}.koba`)), 'no worktree was made');
+  const closed = node('run.mjs', dir, ['002', '003'], { env: fakeQueueTools({ humanMerges: false }) });
+  assert.equal(closed.status, 1, closed.stdout + closed.stderr);
+  assert.match(closed.stderr, /closed without a merge[\s\S]*Not run: 003/);
+  assert.ok(!existsSync(join(dirname(dir), `${basename(dir)}.koba`, '003')), 'the second spec was not started');
+});
+
 test('sync: after a merge on the remote, updates main and removes the finished worktree and branch, from either checkout', () => {
   const { dir, worktree, main } = makeRemoteProject();
   const gh = fakeGh();

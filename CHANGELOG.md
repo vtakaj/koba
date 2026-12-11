@@ -2,6 +2,11 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.8.0 (2026-12-12)
+
+- New: `koba-run` takes several spec IDs and runs them one after another. Each starts after the pull request of the one before it is merged on the remote, so it builds on that work. All specs must be approved before the queue starts; the merge between two specs stays the human's approval (or the remote's auto-merge), and the queue merges nothing itself. It stops and names what it did not run when a run does not reach a pull request, a pull request is closed, or no merge arrives in time. Asked for by the owner: with one spec per run, a human had to come back to the terminal after every merge. No record. What to watch: how many specs a queue gets through before it stops, and why it stops
+- Not done: running two specs at the same time. Specs that touch the same files conflict, and the E2E of the app uses one named simulator
+
 ## v0.7.3 (2026-12-11)
 
 Retro after spec 006 (kotonoha record 2026-12-11-02). Spec 006 was approved with a criterion that asked an E2E flow for a screenshot of a state that lasts 5 seconds, against the project's testing rule. The verifier caught it, after a whole run. The spec was amended, and the second run needed a merge by hand.

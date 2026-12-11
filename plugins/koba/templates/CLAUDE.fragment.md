@@ -9,5 +9,5 @@ This repository is developed on koba. Work on the assumption that no human is pr
 - Changes reach main only through a pull request whose required checks (`koba / verify`, `koba / gate`) pass. A human approves by merging it. Do not run `git merge`, push to main, or force-push
 - Pass/fail is decided by the exit code of `koba-verify`. The verification itself (`.koba/verify.sh`), `.koba/config.json`, `.claude/settings.json`, and approved specs cannot be changed
 - When you cannot proceed, when a human fixed something, or when something slipped past verification, record it in `.koba/log/` with `/koba:record`
-- Run one work item at a time
+- Run one work item at a time. `koba-run NNN MMM` runs several approved specs one after another, each after the pull request of the one before it is merged; it never runs two at once
 - Language: write repository content (code comments, docs, specs, records, commit messages) in English. User-facing docs also have a Japanese version (`*.ja.md`), kept in sync. Reply to a person in that person's language

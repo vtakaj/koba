@@ -1,5 +1,7 @@
-// koba-run <spec ID> [--dry-run]
+// koba-run <spec ID> [<spec ID> …] [--dry-run]
 // Runs one approved spec through an unattended Claude Code, inside its own worktree.
+// With several IDs, runs them one after another: each starts after the pull request of the one before it is merged
+// on the remote (by a human, or by auto-merge), so that it builds on that work. See "The queue" below.
 // - Edits stay inside the worktree. What the shell may and may not do is set by the rules in .claude/settings.json
 // - Operations that need confirmation are refused without waiting (--permission-prompts none)
 // - Permission for koba-verify is passed by the launcher (--allowedTools), because in a folder that has not been
@@ -27,7 +29,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
-const specId = args.find((a) => !a.startsWith('--'));
+const specIds = args.filter((a) => !a.startsWith('--'));
+const specId = specIds[0];
 
 function fail(message) {
   console.error(`koba-run: ${message}`);
@@ -38,7 +41,7 @@ const top = tryGit(process.cwd(), ['rev-parse', '--show-toplevel']);
 if (!top) fail('run this inside a git repository.');
 const config = loadConfig(top);
 if (!config) fail('.koba/config.json not found.');
-if (!specId) fail('usage: koba-run <spec ID> [--dry-run]');
+if (!specId) fail('usage: koba-run <spec ID> [<spec ID> …] [--dry-run]');
 
 // With a remote, approvals and merges arrive through it: bring the local base branch up to date first.
 const online = process.env.KOBA_OFFLINE !== '1' && tryGit(top, ['remote', 'get-url', 'origin']) !== null;
@@ -54,7 +57,59 @@ if (online) {
   }
 }
 
-const specFile = readdirSync(join(top, 'specs')).find((f) => f.startsWith(`${specId}-`) && f.endsWith('.md'));
+const specFileOf = (id) => readdirSync(join(top, 'specs')).find((f) => f.startsWith(`${id}-`) && f.endsWith('.md'));
+const approvedOnBase = (file) => {
+  const text = tryGit(top, ['show', `${config.base_branch}:specs/${file}`]);
+  return text !== null && /^status:\s*approved\b/m.test(/^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? '');
+};
+
+// The queue: several specs, one after another. The specs are all approved before the queue starts; what the queue
+// waits for between two of them is the merge of the pull request, which stays the human's approval of the work
+// (or the remote's auto-merge, where the project turned it on). Nothing here merges anything.
+// It stops at the first spec that does not reach a pull request, or whose pull request is closed, and names the rest.
+if (specIds.length > 1) {
+  for (const id of specIds) {
+    const file = specFileOf(id);
+    if (!file) fail(`specs/${id}-*.md not found. Nothing was started.`);
+    if (!approvedOnBase(file)) fail(`specs/${file} is not approved on ${config.base_branch}. Nothing was started: the queue runs only specs approved beforehand.`);
+  }
+  const pollMs = Number(process.env.KOBA_QUEUE_POLL_MS ?? 60000);
+  const waitMs = Number(process.env.KOBA_QUEUE_WAIT_MS ?? 12 * 60 * 60 * 1000);
+  const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  const stop = (code, done, message) => {
+    const rest = specIds.slice(done);
+    console.error(`koba-run: queue stopped: ${message}${rest.length ? `\nNot run: ${rest.join(', ')}. Run them with: koba-run ${rest.join(' ')}` : ''}`);
+    process.exit(code);
+  };
+  specIds.forEach((id, i) => {
+    console.log(`\nkoba-run: queue ${i + 1}/${specIds.length}: spec ${id}`);
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), id, ...(dryRun ? ['--dry-run'] : [])], { cwd: top, stdio: 'inherit' });
+    if (r.status !== 0 && r.status !== 3) stop(r.status ?? 1, i + 1, `spec ${id} did not reach a pull request (exit code ${r.status}).`);
+    if (dryRun || i === specIds.length - 1) {
+      if (i === specIds.length - 1) process.exit(r.status);
+      return;
+    }
+    if (!online) {
+      // Without a remote, exit code 0 means the work is already merged locally; 3 means a human has to approve here.
+      if (r.status === 3) stop(3, i + 1, `spec ${id} waits for approval (koba-merge ${id} --approve).`);
+      return;
+    }
+    const branch = `koba/${specFileOf(id).replace(/\.md$/, '')}`;
+    console.log(`koba-run: queue: waiting for the pull request of spec ${id} to be merged on the remote…`);
+    const deadline = Date.now() + waitMs;
+    for (;;) {
+      const state = (spawnSync('gh', ['pr', 'view', branch, '--json', 'state', '--jq', '.state'], { cwd: top, encoding: 'utf8' }).stdout || '').trim();
+      if (state === 'MERGED') break;
+      if (state === 'CLOSED') stop(1, i + 1, `the pull request of spec ${id} was closed without a merge.`);
+      if (Date.now() >= deadline) stop(3, i + 1, `the pull request of spec ${id} was not merged within ${Math.round(waitMs / 60000)} minutes.`);
+      sleep(pollMs);
+    }
+    console.log(`koba-run: queue: spec ${id} is merged.`);
+  });
+  process.exit(0);
+}
+
+const specFile = specFileOf(specId);
 if (!specFile) fail(`specs/${specId}-*.md not found.`);
 
 // Approval is checked on the spec committed to the base branch (uncommitted rewrites are not looked at).
