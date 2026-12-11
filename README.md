@@ -85,6 +85,8 @@ Before it starts Claude Code, `koba-run` checks that the run can reach the merge
 
 `koba-run NNN --dry-run` runs only the preflight and the setup.
 
+When a work branch already exists and its spec differs from the one on the base branch (the spec was amended after a run stopped), `koba-run` merges the base branch into the work branch before it starts, so that the agent and the merge gate read the same text. It stops in the preflight if the worktree has uncommitted changes or the merge does not apply.
+
 The merge gate, the push, and the PR run in `koba-run` itself, not in the agent. They need a browser, the keychain, and SSH keys, which the agent's sandbox does not have. In a folder whose trust dialog has not been accepted, Claude Code ignores the `permissions.allow` rules in the repository's `.claude/settings.json`, so `koba-run` passes the one permission the agent needs (`koba-verify`) on the command line.
 
 ## The merge gate

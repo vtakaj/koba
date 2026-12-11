@@ -85,6 +85,23 @@ if (!existsSync(worktree)) {
 }
 console.log(`koba-run: worktree ${worktree} (branch ${branch})`);
 
+// A spec amended on the base branch after the work branch was cut: the agent reads the spec in the worktree, while the
+// gate reads the one on the base branch. Bring the base branch into the work branch so that both read the approved
+// text, or stop here if that cannot be done (kotonoha record 2026-12-11-02).
+const sansStatus = (text) => text.replace(/^status:.*$/m, '').trim();
+const staleSpec = join(worktree, 'specs', specFile);
+if (existsSync(staleSpec) && sansStatus(readFileSync(staleSpec, 'utf8')) !== sansStatus(committed)) {
+  if (tryGit(worktree, ['status', '--porcelain']) !== '') {
+    preflight(`specs/${specFile} changed on ${config.base_branch}, and the worktree ${worktree} has uncommitted changes. Commit or discard them, then run again.`);
+  }
+  const merged = spawnSync('git', ['merge', '-q', '--no-edit', config.base_branch], { cwd: worktree, encoding: 'utf8' });
+  if (merged.status !== 0) {
+    spawnSync('git', ['merge', '--abort'], { cwd: worktree });
+    preflight(`specs/${specFile} changed on ${config.base_branch}, and ${config.base_branch} does not merge cleanly into ${branch}. Merge it by hand in ${worktree}, then run again.`);
+  }
+  console.log(`koba-run: the spec changed on ${config.base_branch}: brought ${config.base_branch} into ${branch}.`);
+}
+
 const setup = join(worktree, '.koba', 'setup.sh');
 if (existsSync(setup)) {
   const r = spawnSync('bash', [setup], { cwd: worktree, stdio: 'inherit', env: { ...process.env, KOBA_MAIN_DIR: top } });
