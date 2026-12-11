@@ -2,6 +2,10 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.7.1 (2026-12-11)
+
+- Fixed: `run.json` kept the local user name. `koba-run` replaces the home path in the evidence, but not the form with dashes for slashes, which Claude Code uses in the names of its working folders (`/private/tmp/claude-NNN/-Users-name-projects-app/...`); those appear in the commands of permission denials. Both forms are replaced now. Found by reading the diff before pushing kotonoha#17; no record was written for it. Evidence already committed by earlier runs is not rewritten
+
 ## v0.7.0 (2026-12-09)
 
 Retro after the first `after-merge` run (kotonoha record 2026-12-09-04), and a gap in how a retro starts.
