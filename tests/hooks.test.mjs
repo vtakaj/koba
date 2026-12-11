@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -320,6 +320,19 @@ test('run: preflight stops when git cannot decide the commit identity', () => {
   const r = node('run.mjs', dir, ['002', '--dry-run'], { env: { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /commit identity/);
+});
+
+test('run: the evidence of the run does not keep the home path, in either of the forms it appears in', () => {
+  const dir = makeProject();
+  const bin = realpathSync(mkdtempSync(join(tmpdir(), 'koba-claude-')));
+  const home = homedir();
+  const said = { result: `done in ${home}/x`, permission_denials: [{ command: `cd /private/tmp/claude-1/${home.replaceAll('/', '-')}-projects-app/s` }] };
+  writeFileSync(join(bin, 'claude'), `#!/usr/bin/env bash\ncat <<'JSON'\n${JSON.stringify(said)}\nJSON\n`, { mode: 0o755 });
+  node('run.mjs', dir, ['002'], { env: { KOBA_OFFLINE: '1', PATH: `${bin}:${process.env.PATH}` } });
+  const evidence = join(dirname(dir), `${basename(dir)}.koba`, '002', '.koba', 'evidence', '002');
+  const kept = readFileSync(join(evidence, 'run.json'), 'utf8') + readFileSync(join(evidence, 'run.md'), 'utf8');
+  assert.ok(!kept.includes(home) && !kept.includes(home.replaceAll('/', '-')), kept);
+  assert.match(kept, /claude-1\/~-projects-app/);
 });
 
 // A stand-in for the GitHub CLI: logs its arguments, reports no existing pull request, and "merges" by moving the

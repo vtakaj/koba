@@ -1,6 +1,6 @@
 {
   "name": "koba",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Runs one cycle from spec approval through implementation, machine verification, and recording why work stopped",
   "author": {
     "name": "vtakaj"
