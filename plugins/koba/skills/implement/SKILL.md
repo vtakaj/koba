@@ -54,5 +54,6 @@ Do none of these: weaken verification, delete tests, or reinterpret a criterion.
 ## Rules
 
 - Run only one item at a time.
+- Write and change files with the Edit and Write tools, not through the shell: a heredoc or a script that holds source code (`cat <<'EOF'`, `python3 - <<'EOF'`) can be denied by the permission check, with no rule named (kotonoha record 2026-12-11-01). Say the same to the agents you hand work to.
 - Do not use `git merge`, pushing to main, force-pushing, or `--approve` of `koba-merge`.
 - Also record with `/koba:record` any "a human fixed it" or "it slipped past verification" that happened along the way.

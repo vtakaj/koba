@@ -30,6 +30,8 @@ You are the implementer. Read the spec file you are given and build an implement
 - Make a change that a hook stopped by another route (rewriting through the shell and so on).
 - `git merge`, pushing to main, force-pushing.
 
+Write and change files with the Edit and Write tools, not through the shell: a heredoc or a script that holds source code (`cat <<'EOF'`, `python3 - <<'EOF'`) can be denied by the permission check, with no rule named (kotonoha record 2026-12-11-01).
+
 You may add dependencies if needed. When you do, write in the report what you added and why (a human checks it before the merge).
 
 ## When to stop

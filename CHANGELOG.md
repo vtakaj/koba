@@ -2,6 +2,14 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.7.2 (2026-12-11)
+
+Retro after spec 005 (kotonoha record 2026-12-11-01).
+
+- The implement skill and the implementer are told to write files with the Edit and Write tools, not through the shell. In spec 005, heredocs holding source code were denied by the permission check in two separate runs; in one of them the implementer stopped, and the verifier could not run a check it wanted. This is a fact about the environment, not a step of a process. An instruction. What confirms it: the number of `permission_denials` in `run.json` (at least 1 in each run of spec 005; 0 is the target)
+- Not adopted: a new `koba-mutate` command for the verifier, proposed by the run's draft retro. One occurrence; the verifier can try a mutation with the shell it has
+- The other half of the record (a testing library that ignores a press on an unmounted element) is the app's: it goes to the app's `CLAUDE.md`
+
 ## v0.7.1 (2026-12-11)
 
 - Fixed: `run.json` kept the local user name. `koba-run` replaces the home path in the evidence, but not the form with dashes for slashes, which Claude Code uses in the names of its working folders (`/private/tmp/claude-NNN/-Users-name-projects-app/...`); those appear in the commands of permission denials. Both forms are replaced now. Found by reading the diff before pushing kotonoha#17; no record was written for it. Evidence already committed by earlier runs is not rewritten
