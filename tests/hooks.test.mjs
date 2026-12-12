@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { githubRepoUrl, globToRegExp, pullRequestBody, runSummary, specHumanChecks, stopIssue, verifyNotAlone } from '../plugins/koba/scripts/lib.mjs';
+import { closingLines, githubRepoUrl, globToRegExp, pullRequestBody, runSummary, specHumanChecks, specIssues, stopIssue, verifyNotAlone } from '../plugins/koba/scripts/lib.mjs';
 
 const scripts = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugins', 'koba', 'scripts');
 
@@ -736,6 +736,44 @@ test('merge: the body handed to the pull request is the evidence page', () => {
   const bodyFile = /--body-file (\S+)/.exec(create)?.[1];
   assert.ok(bodyFile && existsSync(bodyFile), create);
   assert.match(readFileSync(bodyFile, 'utf8'), /!\[Top\]\(top\.png\)/, 'the test remote is not GitHub, so the page is unchanged');
+});
+
+test('merge: the pull request closes the issues the approved spec names, each with its own keyword', () => {
+  assert.deepEqual(specIssues('---\nid: 1\nissues: [45, "#43", 45, x, 0, 4.5]   # note\n---\n'), [45, 43]);
+  assert.deepEqual(specIssues('---\nid: 1\nissues: []\n---\n'), []);
+  assert.deepEqual(specIssues('---\nid: 1\n---\n\nissues: [9]\n'), [], 'only the front matter counts');
+  assert.deepEqual(specIssues(null), []);
+  assert.equal(closingLines([45, 43]), 'Closes #45\nCloses #43');
+  assert.equal(closingLines([]), '');
+
+  // The list is read from the base branch, where the owner approved it; the work branch cannot add an issue to close.
+  const { dir, worktree, main, git } = makeRemoteProject();
+  write(dir, 'specs/002-approved.md', '---\nid: 002\nstatus: approved\nissues: [45, 43]\nhuman_check: []\n---\n');
+  main('commit', '-q', '-am', 'the spec names its issues');
+  main('push', '-q', 'origin', 'main');
+  git('merge', '-q', 'main');
+  write(worktree, 'specs/002-approved.md', '---\nid: 002\nstatus: approved\nissues: [45, 43, 99]\nhuman_check: []\n---\n');
+  write(worktree, '.koba/evidence/002/report.md', '# Evidence\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'evidence, and a spec that names one more issue');
+  write(worktree, '.koba/evidence/002/verdict.json', JSON.stringify({ spec: '002', verdict: 'pass', head: git('rev-parse', 'HEAD').trim() }));
+  const gh = fakeGh();
+  const r = node('merge.mjs', worktree, ['002'], { env: gh.env });
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  const body = gh.bodyOf(gh.calls().find((c) => c.startsWith('pr create')));
+  assert.match(body, /\nCloses #45\nCloses #43\n$/);
+  assert.doesNotMatch(body, /#99/);
+});
+
+test('merge: a spec that names no issue adds no closing line', () => {
+  const { worktree, git } = makeRemoteProject();
+  write(worktree, '.koba/evidence/002/report.md', '# Evidence\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'evidence');
+  write(worktree, '.koba/evidence/002/verdict.json', JSON.stringify({ spec: '002', verdict: 'pass', head: git('rev-parse', 'HEAD').trim() }));
+  const gh = fakeGh();
+  assert.equal(node('merge.mjs', worktree, ['002'], { env: gh.env }).status, 3);
+  assert.doesNotMatch(gh.bodyOf(gh.calls().find((c) => c.startsWith('pr create'))), /Closes/);
 });
 
 function guardBash(dir, command) {
