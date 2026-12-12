@@ -13,10 +13,11 @@
 //
 // --approve and --reject are for humans. Agents are not allowed to use them (deny in .claude/settings.json).
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { branchChanges, classifyRisk, git, kobaVersion, loadConfig, matchesAny, pendingChanges, readJson, tryGit, writeJson } from './lib.mjs';
+import { branchChanges, classifyRisk, git, githubRepoUrl, kobaVersion, loadConfig, matchesAny, pendingChanges, pullRequestBody, readJson, tryGit, writeJson } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = process.cwd();
@@ -174,8 +175,18 @@ if (online) {
   } else {
     const report = join(evidenceDir, 'report.md');
     const title = specTitle();
+    // The body is the evidence page, with its screenshots made visible in a pull request (see pullRequestBody).
+    let bodyFile = null;
+    if (existsSync(report)) {
+      bodyFile = join(mkdtempSync(join(tmpdir(), 'koba-pr-')), 'body.md');
+      writeFileSync(bodyFile, pullRequestBody(readFileSync(report, 'utf8'), {
+        repoUrl: githubRepoUrl(tryGit(dir, ['remote', 'get-url', 'origin'])),
+        sha: tryGit(dir, ['rev-parse', 'HEAD']),
+        evidenceRel: evidenceRel.split('\\').join('/'),
+      }));
+    }
     const created = run('gh', ['pr', 'create', '--base', config.base_branch, '--head', branch, '--title', `spec ${specId}${title ? `: ${title}` : ''}`,
-      ...(existsSync(report) ? ['--body-file', report] : ['--body', `Evidence: ${evidenceRel}`])]);
+      ...(bodyFile ? ['--body-file', bodyFile] : ['--body', `Evidence: ${evidenceRel}`])]);
     if (created.status !== 0) fail(1, `pushed ${branch}, but could not open a pull request.\n${(created.stderr || '').trim()}`);
     url = created.stdout.trim();
   }

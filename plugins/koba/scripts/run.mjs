@@ -18,7 +18,7 @@
 // Exit codes  0: merged   3: waiting for human approval   1: conditions not met
 //             2: preflight failed (nothing was started)   64: usage error
 //             (0 also covers "auto-merge requested": the remote merges when its required checks pass)
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -188,6 +188,17 @@ if (untouched) {
 if (dryRun) {
   console.log('koba-run: --dry-run, so Claude Code is not started.');
   process.exit(0);
+}
+
+// A run takes tens of minutes with nobody at the keyboard, and a machine that goes to sleep stops it without an
+// error (kotonoha record 2026-12-12-01). On macOS, hold off idle sleep until this process ends. A closed lid still
+// sleeps: that is the owner's to avoid.
+if (process.platform === 'darwin' && process.env.KOBA_KEEP_AWAKE !== '0') {
+  try {
+    spawn('caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
+  } catch {
+    // Without caffeinate the run goes on as before.
+  }
 }
 
 const startedAt = Date.now();
