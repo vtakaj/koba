@@ -40,6 +40,8 @@ koba is the foundation for a software factory. It is built as a Claude Code plug
 | `plugins/koba/bin/` | `koba-run`, `koba-verify`, `koba-merge`, `koba-init` |
 | `plugins/koba/templates/` | templates placed in the app |
 | `tests/` | tests for the hooks and commands |
+| `docs/adr/` | decisions and their reasons (architecture decision records) |
+| `docs/design/` | design docs, written before a larger change is built |
 
 ## Known constraints
 

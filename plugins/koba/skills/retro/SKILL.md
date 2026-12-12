@@ -35,6 +35,7 @@ Not everything that should become a record is written by an agent in a run: a ch
 - Commit the change in the koba repository, and write the ID of the originating record in `CHANGELOG.md`.
 - Do not put a change that loosens a check (reducing verification, removing a stop condition) and a change to the thing being checked in the same commit.
 - After the change, set the record's `status` to `merged` and add the koba version. Set those not adopted to `rejected` and write the reason.
+- When the decision changes who decides something, what a gate lets through, or turns down an alternative that will be proposed again, write an ADR in koba's `docs/adr/` (see its README for when and how). The CHANGELOG line then points at the ADR instead of repeating the reasons. A change that needs its parts explained before it is built gets a design doc in `docs/design/` first.
 
 ## Signs that the approach needs rethinking
 

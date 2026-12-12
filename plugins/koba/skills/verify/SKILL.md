@@ -14,8 +14,10 @@ argument-hint: "[spec ID]"
 4. Write the verifier's overall verdict to `.koba/evidence/NNN/verdict.json`. `head` is the value of `git rev-parse HEAD`. `koba-merge` checks that this verdict is `pass` and that no change subject to verification was made after `head`. Commit the code before the cross-check, so that `head` names exactly what the verifier looked at: in `result.json`, `uncommitted` must be empty apart from files you are about to write as evidence. If it is not, `head` does not describe what was verified.
 
    ```json
-   { "spec": "NNN", "verdict": "pass", "head": "<commit ID>", "at": "2026-01-01T00:00:00Z" }
+   { "spec": "NNN", "verdict": "pass", "head": "<commit ID>", "at": "2026-01-01T00:00:00Z", "follow_ups": ["AC-3: the test checks the label only with toBeTruthy()"] }
    ```
+
+   `follow_ups` is the verifier's "Follow-ups" section, one string per line, word for word (`[]` for "None"). `koba-merge` opens one issue from them when it opens the pull request, so that they outlive the merge.
 
    `verdict` is `pass` if the verifier says "pass", and `reject` if it says "reject". Do not write a value different from the verifier's reply.
 
@@ -54,7 +56,11 @@ argument-hint: "[spec ID]"
 
 ## Things for a human to check
 
-- Points a machine cannot judge (appearance, wording, and so on)
+- Points a machine cannot judge (appearance, wording, and so on). Start with the spec's `human_check` items
+
+## Follow-ups
+
+- Points that did not block the merge and are worth fixing afterwards (the same lines as `follow_ups` in verdict.json), or "None"
 ```
 
 ## Rules
@@ -62,3 +68,4 @@ argument-hint: "[spec ID]"
 - The verdict is one of the three. Do not mark something "met" without evidence.
 - Write the table exactly as the verifier replied. Do not remove the verifier's findings on the judgment of whoever runs this skill.
 - If there are screenshots, always put them on the page.
+- Write paths relative to the repository, never the full path of the worktree: the page is committed and becomes the pull request's body, and `koba-merge` refuses a branch whose changes name the local home path.

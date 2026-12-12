@@ -14,10 +14,10 @@
 // --approve and --reject are for humans. Agents are not allowed to use them (deny in .claude/settings.json).
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { branchChanges, classifyRisk, git, githubRepoUrl, kobaVersion, loadConfig, matchesAny, pendingChanges, pullRequestBody, readJson, tryGit, writeJson } from './lib.mjs';
+import { branchChanges, classifyRisk, followUpIssue, git, githubRepoUrl, homeForms, kobaVersion, loadConfig, matchesAny, openIssue, pendingChanges, pullRequestBody, readJson, runSummary, specHumanChecks, tryGit, writeJson } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = process.cwd();
@@ -139,20 +139,42 @@ if (!verdict) {
   }
 }
 
-// 4. Whether the change requires human approval
-const files = branchChanges(dir, config).filter((p) => !p.startsWith('.koba/evidence/'));
+// 4. What the branch adds does not name the local home path (it contains the user name, and the remote may be public)
+// A home folder directly under the root (/root) is too short a text to look for: it would match unrelated lines.
+const changedFiles = branchChanges(dir, config);
+if (changedFiles.length > 0 && homedir().split('/').filter(Boolean).length >= 2) {
+  const leaking = new Set();
+  for (const form of homeForms(homedir())) {
+    const hit = tryGit(dir, ['grep', '-l', '-I', '-F', '-e', form, 'HEAD', '--', ...changedFiles]);
+    for (const line of (hit ?? '').split('\n').filter(Boolean)) leaking.add(line.replace(/^HEAD:/, ''));
+  }
+  if (leaking.size > 0) blockers.push(`the local home path is in: ${[...leaking].slice(0, 5).join(', ')}`);
+}
+
+// 5. Whether the change requires human approval: a hard-to-undo change, or a point the spec leaves to a human's eye.
+// The spec is read from the base branch, where the owner approved it.
+const files = changedFiles.filter((p) => !p.startsWith('.koba/evidence/'));
 const risk = classifyRisk(files, config);
+const specRel = specFileIn(dir);
+const humanCheck = specHumanChecks(specRel ? tryGit(dir, ['show', `${config.base_branch}:${specRel}`]) : null);
+const needsEye = humanCheck === null || humanCheck.length > 0;
 const eligible = blockers.length === 0;
-const wouldAuto = eligible && !risk.human_review;
+const wouldAuto = eligible && !risk.human_review && !needsEye;
 
 let decision;
 if (!eligible) decision = { decision: 'blocked', blockers };
 else if (flag === '--approve') decision = { decision: 'merged', by: 'human' };
 else if (wouldAuto && config.auto_merge) decision = { decision: 'merged', by: 'auto' };
-else decision = { decision: 'waiting', waiting_for: risk.human_review ? 'approval of a hard-to-undo change' : 'auto-merge is off' };
+else {
+  const waitingFor = risk.human_review ? 'approval of a hard-to-undo change'
+    : humanCheck === null ? 'the spec does not say whether a human has to look (human_check)'
+    : needsEye ? 'the spec leaves a point for a human to look at'
+    : 'auto-merge is off';
+  decision = { decision: 'waiting', waiting_for: waitingFor };
+}
 
 // would_auto is "would it have passed if auto-merge had been on". It is input for deciding when to turn it on.
-record({ ...decision, eligible, would_auto: wouldAuto, risk, via: online ? 'pull request' : 'local' });
+record({ ...decision, eligible, would_auto: wouldAuto, risk, human_check: humanCheck, via: online ? 'pull request' : 'local' });
 commitEvidence(`Evidence: spec ${specId}`);
 
 if (decision.decision === 'blocked') {
@@ -175,20 +197,31 @@ if (online) {
   } else {
     const report = join(evidenceDir, 'report.md');
     const title = specTitle();
-    // The body is the evidence page, with its screenshots made visible in a pull request (see pullRequestBody).
+    // The body is the evidence page, with its screenshots made visible in a pull request (see pullRequestBody),
+    // followed by the figures of the run: the owner decides from the pull request, without the terminal.
     let bodyFile = null;
     if (existsSync(report)) {
       bodyFile = join(mkdtempSync(join(tmpdir(), 'koba-pr-')), 'body.md');
-      writeFileSync(bodyFile, pullRequestBody(readFileSync(report, 'utf8'), {
+      const page = pullRequestBody(readFileSync(report, 'utf8'), {
         repoUrl: githubRepoUrl(tryGit(dir, ['remote', 'get-url', 'origin'])),
         sha: tryGit(dir, ['rev-parse', 'HEAD']),
         evidenceRel: evidenceRel.split('\\').join('/'),
-      }));
+      });
+      const figures = runSummary(readJson(join(evidenceDir, 'run.json'), null), readJson(join(evidenceDir, 'merge.json'), null));
+      writeFileSync(bodyFile, `${page.trimEnd()}\n${figures ? `\n${figures}` : ''}`);
     }
     const created = run('gh', ['pr', 'create', '--base', config.base_branch, '--head', branch, '--title', `spec ${specId}${title ? `: ${title}` : ''}`,
       ...(bodyFile ? ['--body-file', bodyFile] : ['--body', `Evidence: ${evidenceRel}`])]);
     if (created.status !== 0) fail(1, `pushed ${branch}, but could not open a pull request.\n${(created.stderr || '').trim()}`);
     url = created.stdout.trim();
+
+    // What the verifier noted and the merge does not wait for. Without an issue these stay in a merged pull request.
+    const followUps = (verdict?.follow_ups ?? []).filter((item) => typeof item === 'string' && item.trim());
+    if (followUps.length > 0) {
+      const issue = openIssue(dir, { ...followUpIssue({ specId, title, items: followUps, pullRequestUrl: url, evidenceRel: evidenceRel.split('\\').join('/') }),
+        label: 'koba-follow-up', description: 'Points the verifier noted that did not block the merge' });
+      if (issue) console.log(`koba-merge: opened an issue for ${followUps.length} follow-up${followUps.length === 1 ? '' : 's'}: ${issue}`);
+    }
   }
 
   if (decision.decision === 'waiting') {
@@ -201,6 +234,9 @@ if (online) {
   if (decision.by === 'auto') {
     const auto = run('gh', ['pr', 'merge', branch, '--auto', '--merge']);
     if (auto.status !== 0) fail(1, `could not request auto-merge.\n${(auto.stderr || '').trim()}\nPull request: ${url}`);
+    // So that the owner can list afterwards what was merged without them.
+    run('gh', ['label', 'create', 'merged-by-koba', '--force', '--color', '1F6F4A', '--description', 'Merged by the factory, without a human looking']);
+    run('gh', ['pr', 'edit', branch, '--add-label', 'merged-by-koba']);
     console.log(`koba-merge: auto-merge requested. The remote merges it when the required checks pass.\nPull request: ${url}`);
     process.exit(0);
   }

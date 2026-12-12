@@ -13,7 +13,7 @@ The foundation for a software factory. AI runs implementation and verification; 
 
 ## Humans and the factory
 
-Humans stay outside the loop. They touch a run in two places, the spec and the merge, and they improve the factory from its records.
+Humans stay outside the loop. They touch a run in two places, the spec and the merge, and they improve the factory from its records. They follow the work on the remote, not in the terminal: whatever needs the owner arrives as a pull request or an issue ([ADR 0001](docs/adr/0001-the-owner-follows-the-work-on-the-remote.md)).
 
 ```mermaid
 flowchart LR
@@ -95,7 +95,19 @@ A run takes tens of minutes with nobody at the keyboard. On macOS, `koba-run` ho
 
 `koba-verify` prints a line when it starts and writes `result.json` with `stage: "starting"`, then `stage: "finished"` with the result. A run that never started can be told from a long one.
 
-The pull request's body is the evidence page. Its screenshots are shown 240 wide, side by side, and point at the commit; the files in the repository keep their size.
+The pull request's body is the evidence page. Its screenshots are shown 240 wide, side by side, and point at the commit; the files in the repository keep their size. The body ends with a "Run" section: cost, turns, time, the permission denials with their commands, and how the pull request is merged (by the factory, or what it waits for).
+
+**What reaches the owner, and where.**
+
+| What happened | Where it shows |
+|---|---|
+| A spec is ready for approval | A pull request that sets `status: approved` |
+| A run finished | A pull request with the evidence page and the run's figures |
+| A run stopped before its pull request (the preflight included) | An issue labeled `koba-stopped`: the reasons, the stop record the run wrote, and how to go on. A second stop of the same spec adds a comment to the open issue |
+| The verifier noted points that did not block the merge | One issue per spec labeled `koba-follow-up`, opened with the pull request |
+| The factory merged a pull request by itself | The label `merged-by-koba` on the pull request |
+
+`KOBA_ISSUES=0` turns the issues off. A queue (`koba-run 007 008`) reports through the run of each spec. Nothing can be reported while the machine sleeps, or when the remote cannot be reached.
 
 ## The merge gate
 
@@ -106,9 +118,13 @@ The gate has two halves.
 1. There are no uncommitted changes
 2. Verification passes again in the current state
 3. The verifier passed it, and no change subject to verification was made after that
-4. It contains no hard-to-undo change (`human_review_paths` in `.koba/config.json`)
+4. What the branch changes does not name the local home path (it contains the user name, and the remote may be public)
+5. It contains no hard-to-undo change (`human_review_paths` in `.koba/config.json`)
+6. The spec leaves nothing for a human to look at (`human_check` in the spec's front matter is an empty list, read from the base branch)
 
-If 1 to 3 are not met, it stops. Otherwise it marks the spec `done` on the work branch, pushes the branch, and opens a pull request with the evidence page as its body. If 4 applies, or auto-merge is off, the pull request waits for a human. Otherwise `koba-merge` asks the remote to merge it automatically once the checks pass.
+If 1 to 4 are not met, it stops. Otherwise it marks the spec `done` on the work branch, pushes the branch, and opens a pull request with the evidence page as its body. If 5 or 6 applies, or auto-merge is off, the pull request waits for a human. Otherwise `koba-merge` asks the remote to merge it automatically once the checks pass, and labels it `merged-by-koba`.
+
+`human_check` is how the factory knows that a change shows something a test cannot judge: the look of a screen, a wording. The author of the spec lists those points; the owner approves the list with the spec. An empty list says "the machine checks are enough", and a spec without the field waits for a human.
 
 **Remote: required checks on main.** Nothing reaches main except through a pull request whose checks pass.
 
@@ -137,7 +153,7 @@ Without a remote (or with `KOBA_OFFLINE=1`), `koba-merge` is the only gate and m
 
 Every change to main goes through a pull request, including a human's: approving a spec means merging a pull request that sets `status: approved`.
 
-Auto-merge (`auto_merge`) starts off. `would_auto` in `merge.json` keeps "would it have passed if it had been on", so compare it with the number of items a human rejected to decide when to turn it on.
+Auto-merge (`auto_merge`) starts off. `would_auto` in `merge.json` keeps "would it have passed if it had been on", so compare it with the number of items a human rejected to decide when to turn it on. Turning it on is a change to `.koba/config.json`, which only a human makes.
 
 ## What the mechanisms protect
 
@@ -145,6 +161,7 @@ Auto-merge (`auto_merge`) starts off. `would_auto` in `merge.json` keeps "would 
 |---|---|
 | Approved specs, the verification settings, the permission settings | The pre-edit hook denies the edit |
 | `koba-verify` run inside the sandbox by mistake | The pre-command hook denies a Bash call that joins `koba-verify` to another command, a pipe, or a redirect |
+| The user name in a public repository | `koba-run` replaces the local home path in the run's evidence and in the issues it opens; `koba-merge` does not pass a branch whose changes name it |
 | Finishing while unverified | The pre-finish hook blocks it (up to 3 times) |
 | main | On the remote, a ruleset requires a pull request and the checks `koba / verify` and `koba / gate`, and blocks force-pushes and deletion. Locally, permission rules deny `git merge`, pushing to main, and force-pushing |
 | Outside the work folder | The sandbox. The way out (re-running without the sandbox) is closed |
@@ -192,6 +209,10 @@ When a human fixes a protected file, such as the verification settings:
 ```bash
 KOBA_MAINTENANCE=1 claude --plugin-dir ~/projects/koba/plugins/koba
 ```
+
+## Decisions and designs
+
+Decisions that change who decides something or what a gate lets through are kept as architecture decision records in [docs/adr/](docs/adr/README.md). A change that needs its parts explained before it is built gets a design doc in [docs/design/](docs/design/README.md). The day-to-day history stays in `CHANGELOG.md`.
 
 ## After changing koba
 
