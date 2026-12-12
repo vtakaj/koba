@@ -291,9 +291,44 @@ export function verifyNotAlone(command) {
 // agreed to that by approving the spec. null means the spec does not say, which is read as "a human looks".
 export function specHumanChecks(specText) {
   const head = /^---\n([\s\S]*?)\n---/.exec(String(specText || ''))?.[1] ?? '';
-  const list = /^human_check:[ \t]*\[(.*?)\]/m.exec(head)?.[1];
-  if (list === undefined) return null;
-  return list.split(',').map((item) => item.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+  const list = frontMatterList(head, 'human_check');
+  if (list === null) return null;
+  return splitList(list).map((item) => item.replace(/^["']|["']$/g, '')).filter(Boolean);
+}
+// The inside of a one-line list in the front matter (`name: [a, b]   # note`), or null when the field is not there.
+// The list ends at the `]` that closes it, so that an item may hold brackets of its own and the note may too.
+function frontMatterList(head, name) {
+  const rest = new RegExp(`^${name}:[ \\t]*\\[(.*)$`, 'm').exec(head)?.[1];
+  if (rest === undefined) return null;
+  let depth = 0;
+  for (let i = 0; i < rest.length; i += 1) {
+    if (rest[i] === '[') depth += 1;
+    else if (rest[i] === ']') {
+      if (depth === 0) return rest.slice(0, i);
+      depth -= 1;
+    }
+  }
+  return null;
+}
+// The items of such a list. A comma inside brackets or quotation marks belongs to its item: "the answer in x.png
+// (shown words, the faint word)" is one point, and was shown to the owner as three (kotonoha#65).
+function splitList(list) {
+  const items = [];
+  let item = '';
+  let depth = 0;
+  let quote = null;
+  for (const ch of list) {
+    if (quote) quote = ch === quote ? null : quote;
+    else if (ch === '"' || (ch === "'" && item.trim() === '')) quote = ch;
+    else if ('([{（「'.includes(ch)) depth += 1;
+    else if (')]}）」'.includes(ch)) depth = Math.max(0, depth - 1);
+    if (ch === ',' && depth === 0 && !quote) {
+      items.push(item.trim());
+      item = '';
+    } else item += ch;
+  }
+  items.push(item.trim());
+  return items;
 }
 
 // The issues a spec resolves (`issues` in its front matter, as numbers with or without `#`). The pull request names
@@ -301,8 +336,7 @@ export function specHumanChecks(specText) {
 // merge (kotonoha#46 after kotonoha#51). Anything that is not a positive whole number is dropped.
 export function specIssues(specText) {
   const head = /^---\n([\s\S]*?)\n---/.exec(String(specText || ''))?.[1] ?? '';
-  const list = /^issues:[ \t]*\[(.*?)\]/m.exec(head)?.[1] ?? '';
-  const numbers = list.split(',').map((item) => /^#?([1-9]\d*)$/.exec(item.trim().replace(/^["']|["']$/g, ''))?.[1]).filter(Boolean).map(Number);
+  const numbers = splitList(frontMatterList(head, 'issues') ?? '').map((item) => /^#?([1-9]\d*)$/.exec(item.replace(/^["']|["']$/g, ''))?.[1]).filter(Boolean).map(Number);
   return [...new Set(numbers)];
 }
 // GitHub closes an issue only when each number has its own keyword ("Closes #1, #2" closes the first alone).
