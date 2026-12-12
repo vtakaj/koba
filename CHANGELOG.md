@@ -2,6 +2,10 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.9.2 (2026-12-13)
+
+- Fixed: a point in `human_check` that holds a comma inside brackets or quotation marks was cut into several, in the pull request's "Run" section and in `merge.json` (seen on kotonoha#65, where one point was shown as three; no record). The count of points decides nothing beyond "empty or not", so no merge decision changes
+
 ## v0.9.1 (2026-12-12)
 
 - New spec field `issues`: the numbers of the issues the spec resolves. `koba-merge` reads it from the spec on the base branch and ends the pull request body with one `Closes #N` line for each, so that merging the pull request closes them. Until now the body named no issue, and the owner closed each by hand after the merge (seen on kotonoha#51, which left kotonoha#46 open; asked for by the owner; no record). The spec skill fills the field. A spec without it behaves as before. Tested with a stand-in for `gh`; not yet seen against GitHub
