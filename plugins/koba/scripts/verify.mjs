@@ -23,6 +23,10 @@ const evidenceDir = join(dir, '.koba', 'evidence', specId);
 mkdirSync(evidenceDir, { recursive: true });
 
 const startedAt = new Date();
+// Say that it started, on the screen and in the result file, before the long part. A run that never starts and a
+// long E2E look the same otherwise: no output, and the result file of the run before (kotonoha record 2026-12-12-01).
+if (!process.env.KOBA_QUIET) console.log(`koba-verify: spec ${specId} started at ${startedAt.toISOString()}`);
+writeJson(join(evidenceDir, 'result.json'), { spec: specId, ok: false, stage: 'starting', started_at: startedAt.toISOString(), koba: kobaVersion() });
 const run = spawnSync('bash', [script], {
   cwd: dir,
   encoding: 'utf8',
@@ -38,6 +42,7 @@ const risk = classifyRisk(changed, config);
 const result = {
   spec: specId,
   ok,
+  stage: 'finished',
   exit_code: run.status,
   started_at: startedAt.toISOString(),
   duration_ms: Date.now() - startedAt.getTime(),

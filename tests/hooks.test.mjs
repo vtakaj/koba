@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { globToRegExp } from '../plugins/koba/scripts/lib.mjs';
+import { githubRepoUrl, globToRegExp, pullRequestBody, verifyNotAlone } from '../plugins/koba/scripts/lib.mjs';
 
 const scripts = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugins', 'koba', 'scripts');
 
@@ -659,4 +659,68 @@ test('init: places the templates, and does not overwrite on the second run', () 
   assert.equal(node('init.mjs', dir).status, 0);
   assert.equal(readFileSync(join(dir, '.koba/verify.sh'), 'utf8'), 'exit 0\n');
   assert.equal(readFileSync(join(dir, 'CLAUDE.md'), 'utf8').match(/<!-- koba -->/g).length, 1);
+});
+
+test('merge: the pull request body shows the screenshots of the evidence page, pinned to the commit and 240 wide', () => {
+  const report = '# Evidence\n\n![Top <screen> "one"](009-home.png)\n![End](008-end.png)  \nSee `009-home.png` and ![inline](x.png) in a sentence.\n';
+  const body = pullRequestBody(report, { repoUrl: 'https://github.com/o/r', sha: 'abc123', evidenceRel: '.koba/evidence/009' });
+  assert.match(body, /<img src="https:\/\/github\.com\/o\/r\/blob\/abc123\/\.koba\/evidence\/009\/009-home\.png\?raw=true" width="240" alt="Top &lt;screen> &quot;one&quot;" title=/);
+  assert.match(body, /blob\/abc123\/\.koba\/evidence\/009\/008-end\.png\?raw=true" width="240"/);
+  assert.match(body, /See `009-home\.png` and !\[inline\]\(x\.png\) in a sentence\./, 'only an image on a line of its own is rewritten');
+  assert.equal(pullRequestBody(report, { repoUrl: null, sha: 'abc123', evidenceRel: 'e' }), report, 'a remote that is not GitHub leaves the page as it is');
+
+  assert.equal(githubRepoUrl('https://github.com/o/r.git'), 'https://github.com/o/r');
+  assert.equal(githubRepoUrl('git@github.com:o/r.git\n'), 'https://github.com/o/r');
+  assert.equal(githubRepoUrl('https://github.com/o/r'), 'https://github.com/o/r');
+  assert.equal(githubRepoUrl('/tmp/koba-remote-x'), null);
+  assert.equal(githubRepoUrl('https://dev.azure.com/o/p/_git/r'), null);
+});
+
+test('merge: the body handed to the pull request is the evidence page', () => {
+  const { worktree, git } = makeRemoteProject();
+  write(worktree, '.koba/evidence/002/report.md', '# Evidence\n\n![Top](top.png)\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'evidence');
+  write(worktree, '.koba/evidence/002/verdict.json', JSON.stringify({ spec: '002', verdict: 'pass', head: git('rev-parse', 'HEAD').trim() }));
+  const gh = fakeGh();
+  const r = node('merge.mjs', worktree, ['002'], { env: gh.env });
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  const create = gh.calls().find((c) => c.startsWith('pr create'));
+  const bodyFile = /--body-file (\S+)/.exec(create)?.[1];
+  assert.ok(bodyFile && existsSync(bodyFile), create);
+  assert.match(readFileSync(bodyFile, 'utf8'), /!\[Top\]\(top\.png\)/, 'the test remote is not GitHub, so the page is unchanged');
+});
+
+function guardBash(dir, command) {
+  const r = node('guard-bash.mjs', dir, [], { input: { tool_name: 'Bash', tool_input: { command } } });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : 'none';
+}
+
+test('guard: koba-verify must be the whole of its Bash call', () => {
+  for (const alone of ['koba-verify 009', '  koba-verify 009  ', 'koba-verify', '/opt/koba/bin/koba-verify 009', 'KOBA_QUIET=1 koba-verify 009']) {
+    assert.equal(verifyNotAlone(alone), false, alone);
+  }
+  for (const joined of ['cd /work/009; koba-verify 009', 'cd x && koba-verify 009', 'koba-verify 009 | tail -5', 'koba-verify 009 > out.log 2>&1', 'koba-verify 009; cat .koba/evidence/009/result.json', 'koba-verify 009 &', 'date\nkoba-verify 009']) {
+    assert.equal(verifyNotAlone(joined), true, joined);
+  }
+  for (const other of ['grep -n koba-verify CLAUDE.md', 'which koba-verify; ls', 'cat .koba/evidence/009/verify.log', 'npm test', '']) {
+    assert.equal(verifyNotAlone(other), false, other);
+  }
+  const dir = makeProject();
+  assert.equal(guardBash(dir, 'cd sub; koba-verify 002'), 'deny');
+  assert.equal(guardBash(dir, 'koba-verify 002'), 'none');
+  assert.equal(guardBash(dir, 'npm test && npm run lint'), 'none');
+  assert.equal(guardBash(makeProject({ koba: false }), 'cd sub; koba-verify 002'), 'none', 'outside koba it does nothing');
+});
+
+test('verify: says that it started, on the screen and in the result file, before the script runs', () => {
+  const dir = makeProject({ verify: 'cat "$KOBA_EVIDENCE_DIR/result.json" > "$KOBA_EVIDENCE_DIR/seen-at-start.json"' });
+  const r = node('verify.mjs', dir, ['002']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout.split('\n')[0], /^koba-verify: spec 002 started at \d{4}-/);
+  const atStart = readJson(dir, '.koba/evidence/002/seen-at-start.json');
+  assert.deepEqual([atStart.spec, atStart.ok, atStart.stage], ['002', false, 'starting']);
+  const end = readJson(dir, '.koba/evidence/002/result.json');
+  assert.deepEqual([end.ok, end.stage], [true, 'finished']);
 });

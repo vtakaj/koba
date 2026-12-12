@@ -2,6 +2,16 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.8.1 (2026-12-12)
+
+Retro after the first queue, specs 008 to 010 (kotonoha record 2026-12-12-01). Spec 009 stopped at verification overnight: the machine went to sleep under the run (lid closed, 01:37 to 09:42), and before that the implementer had run `cd <worktree>; koba-verify 009`, which ran inside the sandbox and failed at the simulator in 4 seconds. Awake, the same tree passed in 3 minutes.
+
+- New hook: a Bash call that joins `koba-verify` to another command, a pipe, or a redirect is denied, with the way to run it. The instruction to run it alone has been in the implementer and the implement skill since v0.6; it was broken once in the three runs of this queue. A decision rule in a hook, with a test. What confirms it: runs whose `verify.log` holds a sandbox failure (1 of 3 here; 0 is the target)
+- `koba-verify` prints a line when it starts and writes `result.json` with `stage: "starting"` before the script runs, then `stage: "finished"`. The stopped run could not tell "never started" from "a long E2E": no output, and the result file of the run before. From the run's draft retro
+- `koba-run` holds off idle sleep on macOS while a run is going (`caffeinate -i`, tied to its own process; `KOBA_KEEP_AWAKE=0` turns it off). A closed lid still sleeps, which is what happened here: the README says to keep it open. Not tested by machine (it would need a machine that sleeps)
+- Fixed: the pull request body showed the evidence page's screenshots by file name, which a pull request does not resolve, and at full width. `koba-merge` now points each at the commit and shows it 240 wide. The files are not resized. Reported by the owner on kotonoha#31; no record
+- Not adopted: telling the implementer not to run `koba-verify` at all, proposed by the run's draft retro on the ground that its run is always sandboxed. The transcripts say otherwise: the implementer's own `koba-verify` passed in specs 008 and 010. The failing call was the joined one
+
 ## v0.8.0 (2026-12-12)
 
 - New: `koba-run` takes several spec IDs and runs them one after another. Each starts after the pull request of the one before it is merged on the remote, so it builds on that work. All specs must be approved before the queue starts; the merge between two specs stays the human's approval (or the remote's auto-merge), and the queue merges nothing itself. It stops and names what it did not run when a run does not reach a pull request, a pull request is closed, or no merge arrives in time. Asked for by the owner: with one spec per run, a human had to come back to the terminal after every merge. No record. What to watch: how many specs a queue gets through before it stops, and why it stops

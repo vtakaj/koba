@@ -256,3 +256,31 @@ export function openRecordsNotice(records) {
   const ids = records.map((r) => r.id).join(', ');
   return `${records.length} open record${records.length === 1 ? '' : 's'} in .koba/log (${ids}). Run /koba:retro to turn ${records.length === 1 ? 'it' : 'them'} into proposed changes to koba.`;
 }
+
+// The web address of a GitHub remote, or null for any other remote (a local path, another host).
+export function githubRepoUrl(remoteUrl) {
+  const m = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/.exec(String(remoteUrl || '').trim());
+  return m ? `https://github.com/${m[1]}` : null;
+}
+
+// The evidence page as the body of a pull request. In the repository the page names its screenshots by file name,
+// which a pull request body does not resolve; and a phone screenshot at full width makes the page very long.
+// Each image on a line of its own becomes one pinned to the commit, 240 wide, so that they sit side by side.
+// The files themselves are not touched.
+export function pullRequestBody(report, { repoUrl, sha, evidenceRel }) {
+  if (!repoUrl || !sha) return report;
+  const attr = (text) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+  return report.replace(/^!\[([^\]]*)\]\(([\w.-]+\.(?:png|jpe?g|gif|webp))\)[ \t]*$/gim, (_, alt, file) =>
+    `<img src="${repoUrl}/blob/${sha}/${evidenceRel}/${encodeURIComponent(file)}?raw=true" width="240" alt="${attr(alt)}" title="${attr(alt)}">`);
+}
+
+// The command line of a Bash call that runs koba-verify together with something else, or with its output sent
+// elsewhere. Such a call runs inside the sandbox as a whole, where a simulator or a browser cannot be reached
+// (kotonoha record 2026-12-12-01). Naming koba-verify as an argument (`grep koba-verify file`) is not running it.
+export function verifyNotAlone(command) {
+  const text = String(command || '').trim();
+  const parts = text.split(/&&|\|\||[;|\n&]/).map((part) => part.trim()).filter(Boolean);
+  const runsVerify = (part) => /^(?:\w+=\S*\s+)*(?:\S*\/)?koba-verify(?:\s|$)/.test(part);
+  if (!parts.some(runsVerify)) return false;
+  return parts.length > 1 || /[<>&]/.test(text) || !runsVerify(text);
+}

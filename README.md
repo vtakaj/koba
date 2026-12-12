@@ -91,6 +91,12 @@ When a work branch already exists and its spec differs from the one on the base 
 
 The merge gate, the push, and the PR run in `koba-run` itself, not in the agent. They need a browser, the keychain, and SSH keys, which the agent's sandbox does not have. In a folder whose trust dialog has not been accepted, Claude Code ignores the `permissions.allow` rules in the repository's `.claude/settings.json`, so `koba-run` passes the one permission the agent needs (`koba-verify`) on the command line.
 
+A run takes tens of minutes with nobody at the keyboard. On macOS, `koba-run` holds off idle sleep while a run is going (`caffeinate`; `KOBA_KEEP_AWAKE=0` turns this off). A closed lid still puts the machine to sleep, and the run stops without an error until it wakes: keep the lid open, and the power connected. While a queue waits for a merge, nothing is held.
+
+`koba-verify` prints a line when it starts and writes `result.json` with `stage: "starting"`, then `stage: "finished"` with the result. A run that never started can be told from a long one.
+
+The pull request's body is the evidence page. Its screenshots are shown 240 wide, side by side, and point at the commit; the files in the repository keep their size.
+
 ## The merge gate
 
 The gate has two halves.
@@ -138,6 +144,7 @@ Auto-merge (`auto_merge`) starts off. `would_auto` in `merge.json` keeps "would 
 | Protected | How |
 |---|---|
 | Approved specs, the verification settings, the permission settings | The pre-edit hook denies the edit |
+| `koba-verify` run inside the sandbox by mistake | The pre-command hook denies a Bash call that joins `koba-verify` to another command, a pipe, or a redirect |
 | Finishing while unverified | The pre-finish hook blocks it (up to 3 times) |
 | main | On the remote, a ruleset requires a pull request and the checks `koba / verify` and `koba / gate`, and blocks force-pushes and deletion. Locally, permission rules deny `git merge`, pushing to main, and force-pushing |
 | Outside the work folder | The sandbox. The way out (re-running without the sandbox) is closed |
