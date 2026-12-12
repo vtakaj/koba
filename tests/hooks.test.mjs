@@ -928,3 +928,34 @@ test('stop issue: says so when no reason was recorded', () => {
   assert.match(body, /No reason was recorded/);
   assert.match(body, /koba-run 009/);
 });
+
+// A stand-in for Claude Code that keeps its arguments and answers the way a finished run does.
+function fakeVerifier(body) {
+  const bin = realpathSync(mkdtempSync(join(tmpdir(), 'koba-check-')));
+  writeFileSync(join(bin, 'claude'), `#!/usr/bin/env bash\n[ "$1" = "--version" ] && exit 0\nprintf '%s\\n' "$@" > "${bin}/args"\n${body}\n`, { mode: 0o755 });
+  return { bin, env: { PATH: `${bin}:${process.env.PATH}` } };
+}
+
+test('spec-check: starts the verifier on the spec and prints what it found', () => {
+  const dir = makeProject();
+  write(dir, 'specs/007-new.md', '---\nid: 007\nstatus: draft\n---\n');
+  const { bin, env } = fakeVerifier(`echo '{"result":"AC-3 asserts a state that lasts 5 seconds."}'`);
+  const r = node('spec-check.mjs', dir, ['007'], { env });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout.trim(), 'AC-3 asserts a state that lasts 5 seconds.');
+  const args = readFileSync(join(bin, 'args'), 'utf8');
+  assert.match(args, /^koba:verifier$/m, 'the verifier itself reads it, not a general reader');
+  assert.match(args, /Check this draft spec: specs\/007-new\.md/);
+  assert.equal(node('spec-check.mjs', dir, ['specs/007-new.md'], { env }).status, 0, 'a path works as well as an ID');
+});
+
+test('spec-check: a check that did not run is not reported as clean', () => {
+  const dir = makeProject();
+  write(dir, 'specs/007-new.md', '---\nid: 007\nstatus: draft\n---\n');
+  assert.equal(node('spec-check.mjs', dir, ['007'], { env: fakeVerifier('exit 1').env }).status, 1);
+  assert.equal(node('spec-check.mjs', dir, ['007'], { env: fakeVerifier(`echo '{"result":"","is_error":true}'`).env }).status, 1);
+  const none = node('spec-check.mjs', dir, ['999'], { env: fakeVerifier(`echo '{"result":"x"}'`).env });
+  assert.equal(none.status, 64);
+  assert.match(none.stderr, /no spec found/);
+  assert.equal(node('spec-check.mjs', dir, [], {}).status, 64);
+});

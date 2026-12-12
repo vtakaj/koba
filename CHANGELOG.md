@@ -2,6 +2,11 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.10.0 (2026-12-13)
+
+- New command `koba-spec-check <spec ID or path>`: starts the verifier on a spec and prints its list of findings, from any shell. The cross-check before approval (v0.8.0) could only be called inside a session with the plugin loaded. Spec 015 was written outside one and read by a general-purpose reader instead; it reported one part of a conflict with the project's E2E rule, the author fixed that part, and the verifier rejected the run on the rest (kotonoha record 2026-12-13-01; kotonoha#67). A verification step made reachable, not new wording: the verifier's instructions are unchanged. Run against spec 015 as it was approved, the command reported the criterion the run was rejected for, with the fix that was later merged (kotonoha#68). It reports and decides nothing: its exit code says whether the check ran, not what it found. What confirms it: the number of runs the verifier rejects for a conflict with the project's testing rules (1 in spec 006, 1 in spec 015; 0 is the target)
+- The run's own proposal (have the pre-approval check flag an E2E criterion that asserts a state with a fixed lifetime) was already in place since v0.8.0; the check was not run. Not adopted: refusing to run a spec that has no recorded cross-check. It would be a new gate condition resting on an agent's report, and one occurrence
+
 ## v0.9.2 (2026-12-13)
 
 - Fixed: a point in `human_check` that holds a comma inside brackets or quotation marks was cut into several, in the pull request's "Run" section and in `merge.json` (seen on kotonoha#65, where one point was shown as three; no record). The count of points decides nothing beyond "empty or not", so no merge decision changes

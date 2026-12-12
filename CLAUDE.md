@@ -37,7 +37,7 @@ koba is the foundation for a software factory. It is built as a Claude Code plug
 | `plugins/koba/agents/` | implementer, verifier |
 | `plugins/koba/hooks/hooks.json` | the deny before an edit (guard), the check before finishing (stop-gate) |
 | `plugins/koba/scripts/` | the hooks and commands themselves (Node) |
-| `plugins/koba/bin/` | `koba-run`, `koba-verify`, `koba-merge`, `koba-init` |
+| `plugins/koba/bin/` | `koba-run`, `koba-verify`, `koba-merge`, `koba-sync`, `koba-spec-check`, `koba-init` |
 | `plugins/koba/templates/` | templates placed in the app |
 | `tests/` | tests for the hooks and commands |
 | `docs/adr/` | decisions and their reasons (architecture decision records) |
