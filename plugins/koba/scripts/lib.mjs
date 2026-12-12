@@ -1,7 +1,8 @@
 // Code shared by the koba hooks and commands.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -245,7 +246,7 @@ export function openRecords(dir, ref = null) {
     const head = /^---\n([\s\S]*?)\n---/.exec(text ?? '')?.[1] ?? '';
     if (!/^status:\s*open\b/m.test(head)) continue;
     const field = (key) => new RegExp(`^${key}:\\s*(\\S+)`, 'm').exec(head)?.[1] ?? '';
-    records.push({ id: field('id') || name.replace(/\.md$/, ''), kind: field('kind'), spec: field('spec') });
+    records.push({ id: field('id') || name.replace(/\.md$/, ''), kind: field('kind'), spec: field('spec'), text: text ?? '' });
   }
   return records;
 }
@@ -283,4 +284,109 @@ export function verifyNotAlone(command) {
   const runsVerify = (part) => /^(?:\w+=\S*\s+)*(?:\S*\/)?koba-verify(?:\s|$)/.test(part);
   if (!parts.some(runsVerify)) return false;
   return parts.length > 1 || /[<>&]/.test(text) || !runsVerify(text);
+}
+
+// What the spec leaves for a human to look at before the merge (`human_check` in its front matter): the look of a
+// screen, wording, anything no test can pass or fail. An empty list means the machine checks are enough, and the owner
+// agreed to that by approving the spec. null means the spec does not say, which is read as "a human looks".
+export function specHumanChecks(specText) {
+  const head = /^---\n([\s\S]*?)\n---/.exec(String(specText || ''))?.[1] ?? '';
+  const list = /^human_check:[ \t]*\[(.*?)\]/m.exec(head)?.[1];
+  if (list === undefined) return null;
+  return list.split(',').map((item) => item.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+}
+
+// The local home path (it contains the user name), in the two forms it appears in: as it is, and with its slashes
+// turned into dashes, in the folders Claude Code names after the project (/private/tmp/claude-NNN/-Users-name-…).
+// Whatever is committed or posted may be published.
+export function homeForms(home) {
+  return [home, home.replaceAll('/', '-')];
+}
+export function redactHome(text, home) {
+  return homeForms(home).reduce((kept, form) => kept.split(form).join('~'), String(text));
+}
+
+// The figures of a run, for the pull request body. The owner reads the pull request, not the terminal.
+export function runSummary(run, merge) {
+  if (!run && !merge) return '';
+  const lines = ['## Run', ''];
+  if (run) {
+    const parts = [];
+    if (typeof run.total_cost_usd === 'number') parts.push(`$${run.total_cost_usd.toFixed(2)}`);
+    if (typeof run.num_turns === 'number') parts.push(`${run.num_turns} turns`);
+    if (typeof run.wall_ms === 'number') parts.push(`${Math.max(1, Math.round(run.wall_ms / 60000))} min`);
+    if (run.koba?.version) parts.push(`koba v${run.koba.version}`);
+    if (parts.length > 0) lines.push(`- Cost and time: ${parts.join(', ')}`);
+    const denials = Array.isArray(run.permission_denials) ? run.permission_denials : [];
+    lines.push(`- Permission denials: ${denials.length}`);
+    for (const d of denials.slice(0, 10)) {
+      const what = String(d.tool_input?.command ?? d.tool_input?.file_path ?? d.command ?? '').replace(/\s+/g, ' ').replaceAll('`', "'").slice(0, 160);
+      lines.push(`  - ${d.tool_name ?? 'tool'}${what ? `: \`${what}\`` : ''}`);
+    }
+  }
+  if (merge) {
+    const how = merge.decision === 'merged' && merge.by === 'auto' ? 'by the factory, once the required checks pass (no hard-to-undo change, and the spec leaves nothing for a human to look at)'
+      : merge.decision === 'waiting' ? `waits for a human (${merge.waiting_for})`
+      : merge.decision;
+    lines.push(`- Merge: ${how}`);
+    for (const r of merge.risk?.reasons ?? []) lines.push(`  - \`${r.path}\` (${r.rule})`);
+    for (const c of merge.human_check ?? []) lines.push(`  - ${c}`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+// The issue that tells the owner a run stopped. A stop used to be visible only in the terminal and in the worktree
+// (kotonoha record 2026-12-12-01).
+export function stopIssue({ specId, branch, stage, reasons = [], records = [], runText = '', koba }) {
+  const lines = [
+    `\`koba-run ${specId}\` stopped ${stage === 'preflight' ? 'in the preflight, before anything was started' : 'before a pull request was opened'}.`,
+    '',
+    '## Why',
+    '',
+    ...(reasons.length > 0 ? reasons.map((r) => `- ${r}`) : ['- No reason was recorded. See the output of the run.']),
+    '',
+  ];
+  if (stage !== 'preflight') lines.push(`The work so far is on the branch \`${branch}\` (pushed when the remote took it) and in its worktree.`, '');
+  for (const record of records) lines.push(`## Record ${record.id}`, '', record.text.trim().slice(0, 6000), '');
+  if (runText.trim()) lines.push('## What the run reported', '', runText.trim().slice(0, 4000), '');
+  lines.push('## To go on', '', `Fix what the reasons name, then run \`koba-run ${specId}\` again: it continues in the same worktree. Close this issue when the spec has its pull request.`, '');
+  if (koba?.version) lines.push(`koba v${koba.version}`);
+  return { title: `spec ${specId} stopped`, body: lines.join('\n') };
+}
+
+// The issue that keeps what the verifier found and the merge did not wait for.
+export function followUpIssue({ specId, title, items, pullRequestUrl, evidenceRel }) {
+  const body = [
+    `The verifier passed spec ${specId} and noted these points. None blocked the merge.`,
+    '',
+    ...items.map((item) => `- [ ] ${String(item).replace(/\s+/g, ' ').trim()}`),
+    '',
+    `From ${pullRequestUrl || 'the pull request of this spec'}. Evidence: \`${evidenceRel}/report.md\`.`,
+    '',
+    'Each point becomes a work item, or is closed here with the reason.',
+    '',
+  ].join('\n');
+  return { title: `spec ${specId}: follow-ups${title ? ` (${title})` : ''}`, body };
+}
+
+// Opens an issue on the remote, or adds a comment to the open issue with the same title. Returns its address, or null
+// when it could not be done: reporting is never what fails a run. KOBA_ISSUES=0 turns it off.
+export function openIssue(dir, { title, body, label, description }) {
+  if (process.env.KOBA_ISSUES === '0') return null;
+  const gh = (args) => spawnSync('gh', args, { cwd: dir, encoding: 'utf8', timeout: 60000 });
+  const file = join(mkdtempSync(join(tmpdir(), 'koba-issue-')), 'body.md');
+  writeFileSync(file, body);
+  gh(['label', 'create', label, '--force', '--color', 'C2571A', '--description', description]);
+  const listed = gh(['issue', 'list', '--state', 'open', '--label', label, '--json', 'number,title,url']);
+  let existing = null;
+  try {
+    existing = JSON.parse(listed.stdout || '[]').find((issue) => issue.title === title) ?? null;
+  } catch {
+    existing = null;
+  }
+  if (existing) {
+    return gh(['issue', 'comment', String(existing.number), '--body-file', file]).status === 0 ? existing.url : null;
+  }
+  const created = gh(['issue', 'create', '--title', title, '--label', label, '--body-file', file]);
+  return created.status === 0 ? created.stdout.trim() || 'opened' : null;
 }

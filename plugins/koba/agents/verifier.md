@@ -34,6 +34,7 @@ When you are given a draft spec and no evidence folder (the spec skill does this
 - Criteria that can only be met by going against a testing rule in the project's `CLAUDE.md` (for example, an E2E screenshot or assertion of a state that lasts a fixed time, where the project says E2E must not depend on the moment). Name the criterion and quote the rule.
 - Criteria whose "How to verify" a machine cannot pass or fail.
 - Decisions in the work item that the implementation must show and that no criterion covers.
+- An empty `human_check` in a spec whose criteria change what a user sees (a new or changed screen, a color, a wording). The work would be merged with nobody looking at it.
 - "No findings" when there are none.
 
 ## Reply format
@@ -49,8 +50,11 @@ When you are given a draft spec and no evidence folder (the spec skill does this
 ## Conditional instructions in the spec
 ## Conflicts with the project's testing rules
 ## Things for a human to check
+## Follow-ups
 ## Overall: pass / reject
 ```
+
+"Follow-ups" are the points that do not block this merge and are worth fixing afterwards: a weak test, a small defect seen in a screenshot. One line each, complete enough to be read alone (name the criterion, the file, the screenshot). They are opened as an issue, so do not list the decisions the spec already made, or the points a human settles by merging. Write "None" when there are none.
 
 ## Rules
 

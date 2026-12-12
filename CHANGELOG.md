@@ -2,6 +2,19 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.9.0 (2026-12-12)
+
+The owner follows the work on the remote, through issues and pull requests ([ADR 0001](docs/adr/0001-the-owner-follows-the-work-on-the-remote.md); how it is built: [design 0001](docs/design/0001-what-reaches-the-owner.md)). Asked for by the owner (koba#11) after the queue of specs 008 to 010, where a stop, the run's figures and the verifier's leftover points each reached the owner only through the terminal or chat (kotonoha record 2026-12-12-01; kotonoha#36).
+
+- `koba-run` opens an issue (`koba-stopped`) when a run does not reach a pull request, and when the preflight fails on a real run: the reasons, the stop record the run wrote, the run's last message, how to go on. A second stop of the same spec adds a comment. Tested with a stand-in for `gh`; not yet seen against GitHub
+- The pull request body ends with a "Run" section: cost, turns, time, permission denials with their commands, and how it is merged or what it waits for
+- The verifier lists "Follow-ups" (points that do not block the merge), the verify skill copies them to `verdict.json`, and `koba-merge` opens one issue per spec (`koba-follow-up`) with the pull request. What confirms it: the number of follow-ups collected by hand after a merge (7 after specs 008 to 010; 0 is the target)
+- New spec field `human_check`: what a human has to look at before the merge. `would_auto` now also needs it to be an empty list on the base branch; a spec without the field waits for a human. This tightens auto-merge, which is still off by default. A pull request the factory merges by itself gets the label `merged-by-koba`. The spec skill fills the field and shows it at approval; the verifier reports an empty list on a draft that changes what a user sees. What confirms it: reverts of pull requests labeled `merged-by-koba` (none yet; auto-merge has not been on)
+- New gate condition: `koba-merge` does not pass a branch whose changes name the local home path. `run.json` was already redacted; the evidence page and the code were checked by hand before each push to a public repository. No record
+- `KOBA_ISSUES=0` turns the issues off
+- New: `docs/adr/` and `docs/design/`, with the outline of Google Cloud's ADR overview and of "Design Docs at Google" (koba#10). An ADR is written when a decision changes who decides, what a gate lets through, or turns down an alternative likely to return; everything else stays a line here. The retro skill writes one with the change. Earlier decisions are not written up after the fact. For koba itself only: no template is placed in apps
+- Not done: taking requests from issues, or starting work from a label or a comment (set aside by the owner). Counting permission denials in the gate (ADR 0001)
+
 ## v0.8.1 (2026-12-12)
 
 Retro after the first queue, specs 008 to 010 (kotonoha record 2026-12-12-01). Spec 009 stopped at verification overnight: the machine went to sleep under the run (lid closed, 01:37 to 09:42), and before that the implementer had run `cd <worktree>; koba-verify 009`, which ran inside the sandbox and failed at the simulator in 4 seconds. Awake, the same tree passed in 3 minutes.

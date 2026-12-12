@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { githubRepoUrl, globToRegExp, pullRequestBody, verifyNotAlone } from '../plugins/koba/scripts/lib.mjs';
+import { githubRepoUrl, globToRegExp, pullRequestBody, runSummary, specHumanChecks, stopIssue, verifyNotAlone } from '../plugins/koba/scripts/lib.mjs';
 
 const scripts = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugins', 'koba', 'scripts');
 
@@ -18,7 +18,8 @@ function write(dir, rel, text) {
   writeFileSync(join(dir, rel), text);
 }
 
-function makeProject({ koba = true, verify = 'exit 0', config = {} } = {}) {
+// humanCheck is the spec's `human_check` list as written in its front matter; null leaves the field out.
+function makeProject({ koba = true, verify = 'exit 0', config = {}, humanCheck = '[]' } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'koba-test-')));
   const git = gitIn(dir);
   git('init', '-q', '-b', 'main');
@@ -30,7 +31,7 @@ function makeProject({ koba = true, verify = 'exit 0', config = {} } = {}) {
     write(dir, '.koba/verify.sh', `#!/usr/bin/env bash\n${verify}\n`);
   }
   write(dir, 'specs/001-draft.md', '---\nid: 001\nstatus: draft\n---\n');
-  write(dir, 'specs/002-approved.md', '---\nid: 002\nstatus: approved\n---\n');
+  write(dir, 'specs/002-approved.md', `---\nid: 002\nstatus: approved\n${humanCheck === null ? '' : `human_check: ${humanCheck}\n`}---\n`);
   git('add', '-A');
   git('commit', '-q', '-m', 'init');
   return dir;
@@ -217,6 +218,44 @@ test('merge: with auto-merge on, a low-risk change goes into main', () => {
   assert.equal(git('show', 'main:src/app.ts'), 'export const a = 1;\n');
 });
 
+test('merge: a spec that leaves a point for a human to look at, or does not say, waits even with auto-merge on', () => {
+  for (const [humanCheck, reason] of [['[the look of the top screen in top.png]', /leaves a point for a human/], [null, /does not say/]]) {
+    const dir = makeProject({ config: { auto_merge: true }, humanCheck });
+    makeBranch(dir);
+    const r = node('merge.mjs', dir, ['002']);
+    assert.equal(r.status, 3, r.stdout + r.stderr);
+    assert.match(r.stdout, reason);
+    const merge = readJson(dir, '.koba/evidence/002/merge.json');
+    assert.equal(merge.would_auto, false);
+    assert.deepEqual(merge.human_check, humanCheck === null ? null : ['the look of the top screen in top.png']);
+  }
+});
+
+test('merge: the point for a human is read from the spec on the base branch, not from the work branch', () => {
+  const dir = makeProject({ config: { auto_merge: true }, humanCheck: '[the wording of the empty state]' });
+  const git = makeBranch(dir);
+  write(dir, 'specs/002-approved.md', '---\nid: 002\nstatus: approved\nhuman_check: []\n---\n');
+  git('commit', '-q', '-am', 'the branch says nobody has to look');
+  write(dir, '.koba/evidence/002/verdict.json', JSON.stringify({ spec: '002', verdict: 'pass', head: git('rev-parse', 'HEAD').trim() }));
+  assert.equal(node('merge.mjs', dir, ['002']).status, 3);
+  assert.equal(readJson(dir, '.koba/evidence/002/merge.json').would_auto, false);
+});
+
+test('merge: does not pass when the branch names the local home path', () => {
+  const dir = makeProject();
+  makeBranch(dir, { files: { 'src/app.ts': `// built in ${homedir()}/projects/app\n` } });
+  const r = node('merge.mjs', dir, ['002']);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /the local home path is in: src\/app\.ts/);
+});
+
+test('spec: human_check is a list, and a spec without the field says nothing', () => {
+  assert.deepEqual(specHumanChecks('---\nid: 1\nhuman_check: []\n---\n'), []);
+  assert.deepEqual(specHumanChecks('---\nhuman_check: [the leaf in 011-home.png, "the wording"]   # note\n---\n'), ['the leaf in 011-home.png', 'the wording']);
+  assert.equal(specHumanChecks('---\nid: 1\n---\n\nhuman_check: []\n'), null, 'only the front matter counts');
+  assert.equal(specHumanChecks(null), null);
+});
+
 test('merge: a hard-to-undo change waits for a human even with auto-merge on. It goes in once a human approves', () => {
   const dir = makeProject({ config: { auto_merge: true } });
   const git = makeBranch(dir, { files: { 'package.json': '{}\n' } });
@@ -369,9 +408,17 @@ case "$1 $2" in
   "pr view") exit 1 ;;
   "pr create") echo "https://example.invalid/pull/1" ;;
   "pr merge") case "$*" in *--auto*) ;; *) git push -q origin HEAD:main ;; esac ;;
+  "issue list") cat "${bin}/issues.json" 2>/dev/null || echo "[]" ;;
+  "issue create") echo "https://example.invalid/issues/7" ;;
 esac
 `, { mode: 0o755 });
-  return { env: { PATH: `${bin}:${process.env.PATH}` }, calls: () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []) };
+  return {
+    env: { PATH: `${bin}:${process.env.PATH}` },
+    calls: () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []),
+    // The open issues the remote reports from now on.
+    setIssues: (issues) => writeFileSync(join(bin, 'issues.json'), JSON.stringify(issues)),
+    bodyOf: (call) => readFileSync(/--body-file (\S+)/.exec(call)[1], 'utf8'),
+  };
 }
 
 // A project with a bare remote, and the work for spec 002 committed in a worktree with the verifier's pass.
@@ -723,4 +770,119 @@ test('verify: says that it started, on the screen and in the result file, before
   assert.deepEqual([atStart.spec, atStart.ok, atStart.stage], ['002', false, 'starting']);
   const end = readJson(dir, '.koba/evidence/002/result.json');
   assert.deepEqual([end.ok, end.stage], [true, 'finished']);
+});
+
+test('merge: the pull request body ends with the figures of the run and how it is merged', () => {
+  const { worktree, git } = makeRemoteProject();
+  write(worktree, '.koba/evidence/002/report.md', '# Evidence\n');
+  write(worktree, '.koba/evidence/002/run.json', JSON.stringify({ total_cost_usd: 1.155, num_turns: 14, wall_ms: 574853, koba: { version: '0.9.0' },
+    permission_denials: [{ tool_name: 'Bash', tool_input: { command: 'B=$(git merge-base origin/main HEAD);\n git diff `x` $B' } }] }));
+  git('add', '-A');
+  git('commit', '-q', '-m', 'evidence');
+  write(worktree, '.koba/evidence/002/verdict.json', JSON.stringify({ spec: '002', verdict: 'pass', head: git('rev-parse', 'HEAD').trim() }));
+  const gh = fakeGh();
+  assert.equal(node('merge.mjs', worktree, ['002'], { env: gh.env }).status, 3);
+  const body = gh.bodyOf(gh.calls().find((c) => c.startsWith('pr create')));
+  assert.match(body, /^# Evidence\n\n## Run\n/);
+  assert.match(body, /- Cost and time: \$1\.16, 14 turns, 10 min, koba v0\.9\.0/);
+  assert.match(body, /- Permission denials: 1\n  - Bash: `B=\$\(git merge-base origin\/main HEAD\); git diff 'x' \$B`/);
+  assert.match(body, /- Merge: waits for a human \(auto-merge is off\)/);
+  assert.equal(runSummary(null, null), '');
+  assert.match(runSummary(null, { decision: 'waiting', waiting_for: 'the spec leaves a point for a human to look at', human_check: ['the leaf'] }), /look at\)\n  - the leaf\n$/);
+});
+
+test('merge: what the factory merges by itself is labeled, and the verifier\'s follow-ups become one issue', () => {
+  const { worktree, git } = makeRemoteProject({ auto_merge: true });
+  write(worktree, '.koba/evidence/002/verdict.json', JSON.stringify({ spec: '002', verdict: 'pass', head: git('rev-parse', 'HEAD').trim(),
+    follow_ups: ['AC-1: the test checks only the length', '  ', 'A white speck at the corner in list.png'] }));
+  const gh = fakeGh();
+  const r = node('merge.mjs', worktree, ['002'], { env: gh.env });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const calls = gh.calls();
+  assert.ok(calls.includes('pr edit koba/002-approved --add-label merged-by-koba'), calls.join('\n'));
+  const issue = calls.find((c) => c.startsWith('issue create --title spec 002: follow-ups --label koba-follow-up'));
+  assert.ok(issue, calls.join('\n'));
+  const body = gh.bodyOf(issue);
+  assert.match(body, /- \[ \] AC-1: the test checks only the length\n- \[ \] A white speck at the corner in list\.png\n/);
+  assert.match(body, /https:\/\/example\.invalid\/pull\/1/);
+  assert.match(r.stdout, /opened an issue for 2 follow-ups/);
+});
+
+test('merge: no follow-ups, no issue; and a waiting pull request gets no label', () => {
+  const { worktree } = makeRemoteProject();
+  const gh = fakeGh();
+  assert.equal(node('merge.mjs', worktree, ['002'], { env: gh.env }).status, 3);
+  assert.ok(!gh.calls().some((c) => c.startsWith('issue') || c.startsWith('pr edit') || c.startsWith('label')), gh.calls().join('\n'));
+});
+
+// A stand-in for Claude Code that stops: it commits a stop record and leaves no verdict.
+function fakeStoppingClaude(recordText) {
+  const bin = realpathSync(mkdtempSync(join(tmpdir(), 'koba-stop-')));
+  writeFileSync(join(bin, 'record.md'), recordText);
+  writeFileSync(join(bin, 'claude'), `#!/usr/bin/env bash
+[ "$1" = "--version" ] && exit 0
+mkdir -p .koba/log
+cp "${bin}/record.md" .koba/log/2026-01-01-01.md
+git add .koba/log && git commit -q -m "record"
+echo '{"result":"Stopped: the simulator did not start. Worked in ${homedir()}/x."}'
+`, { mode: 0o755 });
+  return bin;
+}
+
+test('run: a run that does not reach a pull request opens an issue with the reasons and its stop record', () => {
+  const { dir } = makeRemoteProject();
+  gitIn(dir)('worktree', 'remove', '--force', join(dirname(dir), `${basename(dir)}.koba`, '002'));
+  gitIn(dir)('branch', '-q', '-D', 'koba/002-approved');
+  const gh = fakeGh();
+  const claude = fakeStoppingClaude('---\nid: 2026-01-01-01\nkind: stopped\nspec: 002\nstatus: open\n---\n\n## What happened\n\nThe simulator did not start.\n');
+  const env = { PATH: `${claude}:${gh.env.PATH}` };
+  const r = node('run.mjs', dir, ['002'], { env });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  const calls = gh.calls();
+  assert.ok(!calls.some((c) => c.startsWith('pr create')), 'no pull request');
+  const issue = calls.find((c) => c.startsWith('issue create --title spec 002 stopped --label koba-stopped'));
+  assert.ok(issue, calls.join('\n'));
+  const body = gh.bodyOf(issue);
+  assert.match(body, /- no verifier verdict \(verdict\.json\)/);
+  assert.match(body, /## Record 2026-01-01-01[\s\S]*The simulator did not start\./);
+  assert.match(body, /koba\/002-approved/);
+  assert.match(body, /Worked in ~\/x\./, 'the home path is not posted');
+  assert.ok(!body.includes(homedir()));
+  assert.match(r.stderr, /reported the stop: https:\/\/example\.invalid\/issues\/7/);
+
+  // The same spec stops again while the issue is open: a comment, not a second issue.
+  gh.setIssues([{ number: 7, title: 'spec 002 stopped', url: 'https://example.invalid/issues/7' }]);
+  assert.equal(node('run.mjs', dir, ['002'], { env }).status, 1);
+  assert.ok(gh.calls().some((c) => c.startsWith('issue comment 7 --body-file')), gh.calls().join('\n'));
+  assert.equal(gh.calls().filter((c) => c.startsWith('issue create')).length, 1);
+
+  // KOBA_ISSUES=0 turns the reporting off.
+  const quiet = fakeGh();
+  assert.equal(node('run.mjs', dir, ['002'], { env: { PATH: `${claude}:${quiet.env.PATH}`, KOBA_ISSUES: '0' } }).status, 1);
+  assert.ok(!quiet.calls().some((c) => c.startsWith('issue')), quiet.calls().join('\n'));
+});
+
+test('run: a preflight failure is reported as an issue on a real run, and not on a dry run', () => {
+  const dir = makeProject({ verify: 'echo "browser cannot start"; exit 1' });
+  const remote = realpathSync(mkdtempSync(join(tmpdir(), 'koba-remote-')));
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
+  gitIn(dir)('remote', 'add', 'origin', remote);
+  gitIn(dir)('push', '-q', '-u', 'origin', 'main');
+  const gh = fakeGh();
+  const bin = realpathSync(mkdtempSync(join(tmpdir(), 'koba-claude-')));
+  writeFileSync(join(bin, 'claude'), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 });
+  const env = { PATH: `${bin}:${gh.env.PATH}` };
+  assert.equal(node('run.mjs', dir, ['002', '--dry-run'], { env }).status, 2);
+  assert.ok(!gh.calls().some((c) => c.startsWith('issue')), 'a dry run reports to whoever started it');
+  assert.equal(node('run.mjs', dir, ['002'], { env }).status, 2);
+  const issue = gh.calls().find((c) => c.startsWith('issue create --title spec 002 stopped'));
+  assert.ok(issue, gh.calls().join('\n'));
+  assert.match(gh.bodyOf(issue), /in the preflight, before anything was started[\s\S]*verification fails before any change[\s\S]*browser cannot start/);
+});
+
+test('stop issue: says so when no reason was recorded', () => {
+  const { title, body } = stopIssue({ specId: '009', branch: 'koba/009-x', stage: 'run' });
+  assert.equal(title, 'spec 009 stopped');
+  assert.match(body, /No reason was recorded/);
+  assert.match(body, /koba-run 009/);
 });

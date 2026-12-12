@@ -4,6 +4,7 @@ title: Short description
 status: draft            # draft / approved / done (only a human can set approved)
 work_item:
 irreversible: []         # hard-to-undo decisions (data shape, visibility, authentication, public API, dependencies)
+human_check: []          # what a human has to look at before the merge (the look of a screen, wording). Empty: the machine checks are enough
 ---
 
 ## Purpose
