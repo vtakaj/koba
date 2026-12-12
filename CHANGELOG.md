@@ -2,6 +2,10 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.9.1 (2026-12-12)
+
+- New spec field `issues`: the numbers of the issues the spec resolves. `koba-merge` reads it from the spec on the base branch and ends the pull request body with one `Closes #N` line for each, so that merging the pull request closes them. Until now the body named no issue, and the owner closed each by hand after the merge (seen on kotonoha#51, which left kotonoha#46 open; asked for by the owner; no record). The spec skill fills the field. A spec without it behaves as before. Tested with a stand-in for `gh`; not yet seen against GitHub
+
 ## v0.9.0 (2026-12-12)
 
 The owner follows the work on the remote, through issues and pull requests ([ADR 0001](docs/adr/0001-the-owner-follows-the-work-on-the-remote.md); how it is built: [design 0001](docs/design/0001-what-reaches-the-owner.md)). Asked for by the owner (koba#11) after the queue of specs 008 to 010, where a stop, the run's figures and the verifier's leftover points each reached the owner only through the terminal or chat (kotonoha record 2026-12-12-01; kotonoha#36).

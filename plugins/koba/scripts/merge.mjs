@@ -17,7 +17,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } fro
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { branchChanges, classifyRisk, followUpIssue, git, githubRepoUrl, homeForms, kobaVersion, loadConfig, matchesAny, openIssue, pendingChanges, pullRequestBody, readJson, runSummary, specHumanChecks, tryGit, writeJson } from './lib.mjs';
+import { branchChanges, classifyRisk, followUpIssue, git, githubRepoUrl, homeForms, kobaVersion, loadConfig, matchesAny, openIssue, pendingChanges, pullRequestBody, readJson, runSummary, specHumanChecks, specIssues, closingLines, tryGit, writeJson } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = process.cwd();
@@ -156,7 +156,8 @@ if (changedFiles.length > 0 && homedir().split('/').filter(Boolean).length >= 2)
 const files = changedFiles.filter((p) => !p.startsWith('.koba/evidence/'));
 const risk = classifyRisk(files, config);
 const specRel = specFileIn(dir);
-const humanCheck = specHumanChecks(specRel ? tryGit(dir, ['show', `${config.base_branch}:${specRel}`]) : null);
+const approvedSpec = specRel ? tryGit(dir, ['show', `${config.base_branch}:${specRel}`]) : null;
+const humanCheck = specHumanChecks(approvedSpec);
 const needsEye = humanCheck === null || humanCheck.length > 0;
 const eligible = blockers.length === 0;
 const wouldAuto = eligible && !risk.human_review && !needsEye;
@@ -199,6 +200,8 @@ if (online) {
     const title = specTitle();
     // The body is the evidence page, with its screenshots made visible in a pull request (see pullRequestBody),
     // followed by the figures of the run: the owner decides from the pull request, without the terminal.
+    // The issues the approved spec says it resolves: merging the pull request closes them.
+    const closing = closingLines(specIssues(approvedSpec));
     let bodyFile = null;
     if (existsSync(report)) {
       bodyFile = join(mkdtempSync(join(tmpdir(), 'koba-pr-')), 'body.md');
@@ -208,10 +211,10 @@ if (online) {
         evidenceRel: evidenceRel.split('\\').join('/'),
       });
       const figures = runSummary(readJson(join(evidenceDir, 'run.json'), null), readJson(join(evidenceDir, 'merge.json'), null));
-      writeFileSync(bodyFile, `${page.trimEnd()}\n${figures ? `\n${figures}` : ''}`);
+      writeFileSync(bodyFile, `${page.trimEnd()}\n${figures ? `\n${figures}` : ''}${closing ? `\n${closing}\n` : ''}`);
     }
     const created = run('gh', ['pr', 'create', '--base', config.base_branch, '--head', branch, '--title', `spec ${specId}${title ? `: ${title}` : ''}`,
-      ...(bodyFile ? ['--body-file', bodyFile] : ['--body', `Evidence: ${evidenceRel}`])]);
+      ...(bodyFile ? ['--body-file', bodyFile] : ['--body', `Evidence: ${evidenceRel}${closing ? `\n\n${closing}` : ''}`])]);
     if (created.status !== 0) fail(1, `pushed ${branch}, but could not open a pull request.\n${(created.stderr || '').trim()}`);
     url = created.stdout.trim();
 

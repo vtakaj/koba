@@ -296,6 +296,20 @@ export function specHumanChecks(specText) {
   return list.split(',').map((item) => item.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
 }
 
+// The issues a spec resolves (`issues` in its front matter, as numbers with or without `#`). The pull request names
+// each with a closing keyword, so that merging it closes them: without that the owner closed each by hand after a
+// merge (kotonoha#46 after kotonoha#51). Anything that is not a positive whole number is dropped.
+export function specIssues(specText) {
+  const head = /^---\n([\s\S]*?)\n---/.exec(String(specText || ''))?.[1] ?? '';
+  const list = /^issues:[ \t]*\[(.*?)\]/m.exec(head)?.[1] ?? '';
+  const numbers = list.split(',').map((item) => /^#?([1-9]\d*)$/.exec(item.trim().replace(/^["']|["']$/g, ''))?.[1]).filter(Boolean).map(Number);
+  return [...new Set(numbers)];
+}
+// GitHub closes an issue only when each number has its own keyword ("Closes #1, #2" closes the first alone).
+export function closingLines(issues) {
+  return issues.map((n) => `Closes #${n}`).join('\n');
+}
+
 // The local home path (it contains the user name), in the two forms it appears in: as it is, and with its slashes
 // turned into dashes, in the folders Claude Code names after the project (/private/tmp/claude-NNN/-Users-name-…).
 // Whatever is committed or posted may be published.

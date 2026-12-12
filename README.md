@@ -126,6 +126,8 @@ If 1 to 4 are not met, it stops. Otherwise it marks the spec `done` on the work 
 
 `human_check` is how the factory knows that a change shows something a test cannot judge: the look of a screen, a wording. The author of the spec lists those points; the owner approves the list with the spec. An empty list says "the machine checks are enough", and a spec without the field waits for a human.
 
+`issues` in the spec's front matter lists the issues the spec resolves (`issues: [45]`). The pull request ends with `Closes #45` for each, read from the spec on the base branch, so merging it closes them.
+
 **Remote: required checks on main.** Nothing reaches main except through a pull request whose checks pass.
 
 - `koba / verify` runs `.koba/verify.sh` on a clean runner
