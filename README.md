@@ -155,6 +155,12 @@ Without a remote (or with `KOBA_OFFLINE=1`), `koba-merge` is the only gate and m
 
 Every change to main goes through a pull request, including a human's: approving a spec means merging a pull request that sets `status: approved`.
 
+Before a spec is offered for approval, the verifier reads it: criteria that go against the project's testing rules, criteria a machine cannot pass or fail, decisions no criterion covers. `/koba:spec` does this as one of its steps. `koba-spec-check` does the same from any shell, for a spec written outside a session that has the plugin loaded, or one waiting in a pull request. It prints the verifier's list and decides nothing.
+
+```bash
+koba-spec-check 015
+```
+
 Auto-merge (`auto_merge`) starts off. `would_auto` in `merge.json` keeps "would it have passed if it had been on", so compare it with the number of items a human rejected to decide when to turn it on. Turning it on is a change to `.koba/config.json`, which only a human makes.
 
 ## What the mechanisms protect
