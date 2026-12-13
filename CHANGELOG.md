@@ -2,6 +2,10 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.10.1 (2026-12-13)
+
+- Fixed: a point in `human_check` that ends with a word in quotation marks lost its last mark, in the pull request's "Run" section and in `merge.json` (seen on kotonoha#69: `the table "The chunks`; no record). Quotation marks are taken off an item only when they enclose the whole of it. No merge decision changes
+
 ## v0.10.0 (2026-12-13)
 
 - New command `koba-spec-check <spec ID or path>`: starts the verifier on a spec and prints its list of findings, from any shell. The cross-check before approval (v0.8.0) could only be called inside a session with the plugin loaded. Spec 015 was written outside one and read by a general-purpose reader instead; it reported one part of a conflict with the project's E2E rule, the author fixed that part, and the verifier rejected the run on the rest (kotonoha record 2026-12-13-01; kotonoha#67). A verification step made reachable, not new wording: the verifier's instructions are unchanged. Run against spec 015 as it was approved, the command reported the criterion the run was rejected for, with the fix that was later merged (kotonoha#68). It reports and decides nothing: its exit code says whether the check ran, not what it found. What confirms it: the number of runs the verifier rejects for a conflict with the project's testing rules (1 in spec 006, 1 in spec 015; 0 is the target)
