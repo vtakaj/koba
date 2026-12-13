@@ -2,6 +2,10 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.10.2 (2026-12-13)
+
+- Fixed: koba left files in the system's temporary folder. The tests of koba left about a hundred folders a run (scripts and git repositories; some 4,700 had gathered on the owner's machine), and the machine's malware scanner asked the owner about one of them (reported by the owner; no record). `koba-merge` and the issue reporting each left the body file of every pull request and issue they opened. The tests now write under one folder and remove it when they end; the commands remove a body file after the call. Seen for real: the count of `koba-*` folders is the same before and after a run of the tests
+
 ## v0.10.1 (2026-12-13)
 
 - Fixed: a point in `human_check` that ends with a word in quotation marks lost its last mark, in the pull request's "Run" section and in `merge.json` (seen on kotonoha#69: `the table "The chunks`; no record). Quotation marks are taken off an item only when they enclose the whole of it. No merge decision changes
