@@ -22,8 +22,8 @@ flowchart LR
   subgraph app["アプリのリポジトリ"]
     run["ファクトリの実行<br/>実装、検証、証拠、関門"]
     main[("main")]
-    log["記録<br/>.koba/log"]
   end
+  log["記録<br/>ラベル koba-record の issue"]
   human -- "仕様を承認" --> run
   run -- "証拠と PR" --> human
   human -- "PR をマージ" --> main
@@ -71,7 +71,7 @@ flowchart TD
 | 機械の検証 | `koba-verify` → `.koba/verify.sh` | `verify.log`、`result.json`（リスクの分類を含む） | なし |
 | 照合と証拠 | 検証役 | `report.md`、`verdict.json` | なし |
 | マージの関門 | `koba-merge` | `merge.json` と PR。必須のチェック `koba / verify` と `koba / gate` が通ると、リモートがマージする | 待ちになったものだけ、PR を見てマージか差し戻し |
-| 記録 | `/koba:record` | `.koba/log/*.md` | 手を入れたら 1 件書く |
+| 記録 | `/koba:record` | ラベル `koba-record` の issue（実行中は `.koba/log/` のファイル。git は無視し、実行の終わりに `koba-run` が issue にする） | 手を入れたら 1 件書く |
 | 基盤の改善 | `/koba:retro` | koba への変更案 | 承認する |
 
 ### 事前点検
@@ -103,11 +103,12 @@ PR の本文は証拠ページである。スクリーンショットは幅 240 
 |---|---|
 | 仕様が承認を待っている | `status: approved` にする PR |
 | 実行が終わった | 証拠ページと実行の数字を載せた PR |
-| 実行が PR の前で止まった（事前点検を含む） | ラベル `koba-stopped` の issue。理由、実行が書いた停止の記録、続け方を載せる。同じ仕様がもう一度止まったら、開いている issue にコメントを足す |
+| 実行が PR の前で止まった（事前点検を含む） | ラベル `koba-stopped` の issue。理由、実行が書いた停止の記録、続け方を載せる。停止の記録を載せたときは `koba-record` のラベルも付ける。1 回の停止は 1 件の issue になる。同じ仕様がもう一度止まったら、開いている issue にコメントを足す |
+| 実行や運用者が記録を書いた | ラベル `koba-record` の issue。本文は記録そのもの。振り返りで、取り入れた koba の版か、取り入れない理由をコメントして閉じる |
 | 検証役が、マージを止めない点を挙げた | ラベル `koba-follow-up` の issue を仕様ごとに 1 件。PR と同時に作る |
 | ファクトリが自分で PR をマージした | PR のラベル `merged-by-koba` |
 
-`KOBA_ISSUES=0` で issue を止められる。複数の仕様を続けて流すとき（`koba-run 007 008`）は、仕様ごとの実行が報告する。マシンが眠っている間と、リモートに届かないときは、何も報告できない。
+`KOBA_ISSUES=0` で issue を止められる。このとき記録はメインのチェックアウトの `.koba/log/` にファイルのまま残る。issue を開けなかった記録も同じ。複数の仕様を続けて流すとき（`koba-run 007 008`）は、仕様ごとの実行が報告する。マシンが眠っている間と、リモートに届かないときは、何も報告できない。
 
 ## マージの関門
 
@@ -145,7 +146,7 @@ koba-merge 001 --approve
 koba-merge 001 --reject "理由"
 ```
 
-`--approve` は PR をマージして、ローカルを片付ける。`--reject` は PR を閉じて、ブランチの上で仕様を承認済みに戻す。GitHub で PR をマージしたあとは、`koba-sync` でローカルを追随させる。ローカルの main を進め、マージ済みの worktree とローカルの `koba/*` ブランチを消す。次の `koba-run` も、始める前に同じことを行う。`koba-sync` と `koba-run` は、最後に、まだ振り返っていない記録（`status: open`）の件数を表示する。振り返りを自動で始める仕組みはないので、この表示が `/koba:retro` を回す合図になる。
+`--approve` は PR をマージして、ローカルを片付ける。`--reject` は PR を閉じて、ブランチの上で仕様を承認済みに戻す。GitHub で PR をマージしたあとは、`koba-sync` でローカルを追随させる。ローカルの main を進め、マージ済みの worktree とローカルの `koba/*` ブランチを消す。次の `koba-run` も、始める前に同じことを行う。`koba-sync` と `koba-run` は、最後に、まだ振り返っていない記録（開いている `koba-record` の issue と、まだ issue にしていない記録のファイル）の件数を表示する。振り返りを自動で始める仕組みはないので、この表示が `/koba:retro` を回す合図になる。
 
 ```bash
 koba-sync
@@ -189,6 +190,8 @@ koba-spec-check 015
 ```bash
 ~/projects/koba/plugins/koba/bin/koba-init
 ```
+
+`koba-init` はアプリの `CLAUDE.md` に何も書かない。koba の作業ルールは、プラグインの `SessionStart` フックからセッションに届き、実装者と検証者には各定義に書いてある（[ADR 0002](docs/adr/0002-koba-things-stay-out-of-the-app-history.md)）。`.gitignore` には `.koba/run/` と `.koba/log/` を足す。前の版で導入したアプリでもう一度実行すると、以前 `CLAUDE.md` に書いた `<!-- koba -->` の節を取り除く。
 
 そのあと、検証を `.koba/verify.sh` に、worktree の準備を `.koba/setup.sh` に、CI の準備を `.koba/ci-setup.sh` に書き、`.koba/config.json` の `human_review_paths` を見直す。`koba-init` は `.github/workflows/koba.yml` も置く。導入した版の koba の関門を呼び出す、数行のファイル。
 

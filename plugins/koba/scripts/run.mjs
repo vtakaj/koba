@@ -13,17 +13,19 @@
 //   sandbox does not have (record 2026-12-08-07). The merge itself happens on the remote
 // - With a remote, the base branch moves on the remote. Before starting, the local one is brought up to date and
 //   worktrees whose work is already merged are removed (the same thing koba-sync does on its own)
+// - The records the agent wrote in .koba/log/ (ignored by git) become issues labeled koba-record when the run ends,
+//   and their files are removed. A record whose issue cannot be opened stays a file in the main checkout (ADR 0002)
 // --dry-run runs the preflight, creates the worktree, and runs the setup, but does not start Claude Code.
 //
 // Exit codes  0: merged   3: waiting for human approval   1: conditions not met
 //             2: preflight failed (nothing was started)   64: usage error
 //             (0 also covers "auto-merge requested": the remote merges when its required checks pass)
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PLUGIN_ROOT, git, kobaVersion, loadConfig, openIssue, openRecords, openRecordsNotice, redactHome, stopIssue, syncWithRemote, tryGit, writeJson } from './lib.mjs';
+import { PLUGIN_ROOT, RECORD_DESCRIPTION, RECORD_LABEL, fileRecords, git, kobaVersion, loadConfig, localRecords, openIssue, openRecordIssues, openRecordsNotice, redactHome, stopIssue, syncWithRemote, tryGit, writeJson } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -47,11 +49,14 @@ if (!specId) fail('usage: koba-run <spec ID> [<spec ID> …] [--dry-run]');
 const online = process.env.KOBA_OFFLINE !== '1' && tryGit(top, ['remote', 'get-url', 'origin']) !== null;
 // A stop is told to the owner where the owner looks: as an issue on the remote. The terminal may have nobody at it
 // (kotonoha record 2026-12-12-01). Only for a real run of one spec: a dry run reports to whoever started it.
+// An issue that carries the run's stop records is also labeled koba-record: it is those records (ADR 0002).
 function reportStop(details) {
-  if (!online || dryRun || specIds.length > 1) return;
+  if (!online || dryRun || specIds.length > 1) return null;
   const { title, body } = stopIssue({ specId, koba: kobaVersion(), ...details });
-  const url = openIssue(top, { title, body: redactHome(body, homedir()), label: 'koba-stopped', description: 'A factory run that stopped before its pull request' });
+  const also = details.records?.length ? [{ label: RECORD_LABEL, description: RECORD_DESCRIPTION }] : [];
+  const url = openIssue(top, { title, body: redactHome(body, homedir()), label: 'koba-stopped', description: 'A factory run that stopped before its pull request', also });
   if (url) console.error(`koba-run: reported the stop: ${url}`);
+  return url;
 }
 function preflight(message, { report = true } = {}) {
   console.error(`koba-run: preflight failed: ${message}`);
@@ -258,18 +263,26 @@ if (online && merge?.decision === 'blocked') {
 
 console.log(`\nkoba-run: Claude Code exit code ${run.status}, merge decision ${merge ? merge.decision : 'none'}`);
 console.log(`Evidence: ${join(evidenceDir, 'report.md')}`);
-// The records on this branch that wait for a retro, those this run wrote included.
-const records = openRecords(worktree);
-const notice = openRecordsNotice(records);
-if (notice) console.log(`koba-run: ${notice}`);
+// The records this run wrote are files in the worktree's .koba/log/, which git ignores: they become issues now, and
+// never reach the branch (ADR 0002). A stop is one issue: its `kind: stopped` records go into the koba-stopped issue.
+let records = localRecords(worktree);
 // No pull request: say so on the remote, with the reasons and what the run wrote about its stop.
 if ((gate.status ?? 1) !== 0 && gate.status !== 3) {
-  reportStop({
+  const carried = records.filter((r) => r.spec === specId && r.kind === 'stopped');
+  const url = reportStop({
     stage: 'run',
     branch,
     reasons: merge?.decision === 'blocked' ? merge.blockers : [(gate.stderr || '').trim().split('\n').filter(Boolean).slice(-3).join(' ') || `the merge gate ended with exit code ${gate.status}`],
-    records: records.filter((r) => r.spec === specId),
+    records: carried,
     runText: typeof text === 'string' ? text : '',
   });
+  if (url) {
+    for (const r of carried) rmSync(r.file, { force: true });
+    records = records.filter((r) => !carried.includes(r));
+  }
 }
+for (const line of fileRecords(records, { dir: top, keepDir: join(top, '.koba', 'log'), home: homedir(), online })) console.log(`koba-run: ${line}`);
+// The records that wait for a retro, those this run wrote included.
+const notice = openRecordsNotice({ issues: online ? openRecordIssues(top) : null, files: localRecords(top) });
+if (notice) console.log(`koba-run: ${notice}`);
 process.exit(gate.status ?? 1);

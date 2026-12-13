@@ -36,7 +36,7 @@ Copy [`_template.md`](_template.md). Keep a record to one page.
 - Status, in the first lines: `proposed`, `accepted`, `rejected`, or `superseded by NNNN`. The owner accepts a record by merging the pull request that adds it
 - Authors are named by role (the owner, the operating agent), not by personal name: the repository may be public
 - Written in English, with a one-paragraph Japanese summary at the top
-- Name the records (`.koba/log/` IDs) and numbers the decision rests on. A decision with no evidence says so
+- Name the records (their IDs: issues labeled `koba-record` in the app, `.koba/log/` files before v0.11.0) and numbers the decision rests on. A decision with no evidence says so
 - Decisions made before 2026-12-12 are not written up after the fact. Their history is `CHANGELOG.md`
 
 ## Scope

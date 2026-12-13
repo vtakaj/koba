@@ -22,8 +22,8 @@ flowchart LR
   subgraph app["App repository"]
     run["Factory run<br/>implement, verify, evidence, gate"]
     main[("main")]
-    log["Records<br/>.koba/log"]
   end
+  log["Records<br/>issues labeled koba-record"]
   human -- "approves the spec" --> run
   run -- "evidence and PR" --> human
   human -- "merges the pull request" --> main
@@ -71,7 +71,7 @@ flowchart TD
 | Machine verification | `koba-verify` → `.koba/verify.sh` | `verify.log`, `result.json` (includes the risk classification) | Nothing |
 | Cross-check and evidence | The verifier | `report.md`, `verdict.json` | Nothing |
 | Merge gate | `koba-merge` | `merge.json`, and a pull request. The remote merges it once the required checks `koba / verify` and `koba / gate` pass | Only for items left waiting: look at the pull request, then merge it or reject |
-| Record | `/koba:record` | `.koba/log/*.md` | Write one whenever you step in |
+| Record | `/koba:record` | An issue labeled `koba-record` (during a run, a file in `.koba/log/` that git ignores, filed by `koba-run` when the run ends) | Write one whenever you step in |
 | Improving the foundation | `/koba:retro` | Proposed changes to koba | Approve |
 
 ### Preflight
@@ -103,11 +103,12 @@ The pull request's body is the evidence page. Its screenshots are shown 240 wide
 |---|---|
 | A spec is ready for approval | A pull request that sets `status: approved` |
 | A run finished | A pull request with the evidence page and the run's figures |
-| A run stopped before its pull request (the preflight included) | An issue labeled `koba-stopped`: the reasons, the stop record the run wrote, and how to go on. A second stop of the same spec adds a comment to the open issue |
+| A run stopped before its pull request (the preflight included) | An issue labeled `koba-stopped`: the reasons, the stop record the run wrote, and how to go on. When it carries a stop record it is labeled `koba-record` too: one stop, one issue. A second stop of the same spec adds a comment to the open issue |
+| A run, or an operator, wrote a record | An issue labeled `koba-record`, with the record as its body. A retro closes it with a comment: the koba version that adopted it, or why not |
 | The verifier noted points that did not block the merge | One issue per spec labeled `koba-follow-up`, opened with the pull request |
 | The factory merged a pull request by itself | The label `merged-by-koba` on the pull request |
 
-`KOBA_ISSUES=0` turns the issues off. A queue (`koba-run 007 008`) reports through the run of each spec. Nothing can be reported while the machine sleeps, or when the remote cannot be reached.
+`KOBA_ISSUES=0` turns the issues off; records then stay files in `.koba/log/` of the main checkout, and so does a record whose issue cannot be opened. A queue (`koba-run 007 008`) reports through the run of each spec. Nothing can be reported while the machine sleeps, or when the remote cannot be reached.
 
 ## The merge gate
 
@@ -145,7 +146,7 @@ koba-merge 001 --approve
 koba-merge 001 --reject "reason"
 ```
 
-`--approve` merges the pull request and cleans up locally; `--reject` closes it and reopens the spec on the branch. After merging a pull request on GitHub, `koba-sync` brings the local side up to date: it fast-forwards the local main and removes the worktrees and local `koba/*` branches whose work is merged. The next `koba-run` does the same before it starts. Both end by printing how many records are still `status: open`: nothing starts a retro by itself, so that line is the cue to run `/koba:retro`.
+`--approve` merges the pull request and cleans up locally; `--reject` closes it and reopens the spec on the branch. After merging a pull request on GitHub, `koba-sync` brings the local side up to date: it fast-forwards the local main and removes the worktrees and local `koba/*` branches whose work is merged. The next `koba-run` does the same before it starts. Both end by printing how many records are still open (open `koba-record` issues, plus record files not filed yet): nothing starts a retro by itself, so that line is the cue to run `/koba:retro`.
 
 ```bash
 koba-sync
@@ -189,6 +190,8 @@ Once only, place the templates at the top of the app's repository.
 ```bash
 ~/projects/koba/plugins/koba/bin/koba-init
 ```
+
+`koba-init` writes nothing into the app's `CLAUDE.md`: koba's working rules reach a session from the plugin, through a `SessionStart` hook, and the implementer and the verifier carry them in their definitions ([ADR 0002](docs/adr/0002-koba-things-stay-out-of-the-app-history.md)). It adds `.koba/run/` and `.koba/log/` to `.gitignore`. In an app set up by an earlier version, running it again takes out the `<!-- koba -->` section it once wrote into `CLAUDE.md`.
 
 After that, write the verification in `.koba/verify.sh`, the worktree setup in `.koba/setup.sh`, and the CI setup in `.koba/ci-setup.sh`, and review `human_review_paths` in `.koba/config.json`. `koba-init` also places `.github/workflows/koba.yml`, a few lines that call koba's gate at the version you installed.
 

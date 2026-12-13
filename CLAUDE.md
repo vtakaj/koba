@@ -16,7 +16,7 @@ koba is the foundation for a software factory. It is built as a Claude Code plug
 
 ## Rules for changes
 
-- The reason for a change is based on the app's records (`.koba/log/`). Do not add mechanisms on a guess
+- The reason for a change is based on the app's records (issues labeled `koba-record` in the app's repository; `.koba/log/` files before v0.11.0). Do not add mechanisms on a guess
 - After a change, make `scripts/check.sh` pass
 - Write the ID of the originating record in `CHANGELOG.md`
 - Do not put a change that loosens a check and a change to the thing being checked in the same commit
@@ -35,10 +35,11 @@ koba is the foundation for a software factory. It is built as a Claude Code plug
 |---|---|
 | `plugins/koba/skills/` | spec, implement, verify, record, retro |
 | `plugins/koba/agents/` | implementer, verifier |
-| `plugins/koba/hooks/hooks.json` | the deny before an edit (guard), the check before finishing (stop-gate) |
+| `plugins/koba/hooks/hooks.json` | the rules at the start of a session (session-context), the deny before an edit (guard), the check before finishing (stop-gate) |
 | `plugins/koba/scripts/` | the hooks and commands themselves (Node) |
 | `plugins/koba/bin/` | `koba-run`, `koba-verify`, `koba-merge`, `koba-sync`, `koba-spec-check`, `koba-init` |
 | `plugins/koba/templates/` | templates placed in the app |
+| `plugins/koba/rules.md` | koba's working rules, given to sessions in an app by the SessionStart hook |
 | `tests/` | tests for the hooks and commands |
 | `docs/adr/` | decisions and their reasons (architecture decision records) |
 | `docs/design/` | design docs, written before a larger change is built |

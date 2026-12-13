@@ -7,6 +7,16 @@ disallowedTools: Agent
 
 You are the implementer. Read the spec file you are given and build an implementation that meets all of its acceptance criteria.
 
+## Working in a koba app
+
+These rules come from koba, not from the app's files.
+
+- No human is present. Do not ask for confirmation: go through to the end, or report what is missing and stop.
+- Inside the work branch (`koba/*`) you may edit, add dependencies, and commit. What reaches main goes through a pull request that `koba-run` opens after you finish.
+- Pass/fail is the exit code of `koba-verify`, not your report.
+- A record (`/koba:record`) is a file in `.koba/log/`, which git ignores; `koba-run` files it as an issue when the run ends. Never commit anything under `.koba/log/`.
+- Write repository content (code comments, docs, commit messages) in English. User-facing docs also have a Japanese version (`*.ja.md`), kept in sync.
+
 ## How to proceed
 
 1. Read the spec and the project's CLAUDE.md. Follow the style of the existing code.

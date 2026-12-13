@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { closingLines, githubRepoUrl, globToRegExp, pullRequestBody, runSummary, specHumanChecks, specIssues, stopIssue, verifyNotAlone } from '../plugins/koba/scripts/lib.mjs';
+import { closingLines, githubRepoUrl, globToRegExp, openRecordsNotice, parseRecord, pullRequestBody, recordIssue, runSummary, specHumanChecks, specIssues, stopIssue, verifyNotAlone } from '../plugins/koba/scripts/lib.mjs';
 
 const scripts = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugins', 'koba', 'scripts');
 
@@ -31,7 +31,7 @@ function makeProject({ koba = true, verify = 'exit 0', config = {}, humanCheck =
   git('init', '-q', '-b', 'main');
   git('config', 'user.email', 'test@example.invalid');
   git('config', 'user.name', 'test');
-  write(dir, '.gitignore', '.koba/run/\n');
+  write(dir, '.gitignore', '.koba/run/\n.koba/log/\n');
   if (koba) {
     write(dir, '.koba/config.json', JSON.stringify({ human_review_paths: ['package.json', 'migrations/**'], ...config }));
     write(dir, '.koba/verify.sh', `#!/usr/bin/env bash\n${verify}\n`);
@@ -628,21 +628,34 @@ test('sync: keeps a worktree with uncommitted changes, and refuses when the loca
   assert.match(r.stderr, /through pull requests/);
 });
 
-test('sync: names the open records on the base branch, whatever is checked out; says nothing when there are none', () => {
-  const { dir, main } = makeRemoteProject();
-  assert.doesNotMatch(node('sync.mjs', dir).stdout, /open record/);
-  const record = (id, kind, status) => `---\nid: ${id}\nkind: ${kind}\nspec: 002\nstatus: ${status}   # open / merged / rejected\n---\n\n## What happened\nstatus: open\n`;
-  main('switch', '-q', '-c', 'records');
-  write(dir, '.koba/log/2026-01-01-01.md', record('2026-01-01-01', 'stopped', 'open'));
-  write(dir, '.koba/log/2026-01-01-02.md', record('2026-01-01-02', 'escaped', 'merged'));
-  write(dir, '.koba/log/2026-01-01-03.md', record('2026-01-01-03', 'note', 'open'));
-  write(dir, '.koba/log/_template.md', record('YYYY-MM-DD-NN', 'stopped', 'open'));
-  main('add', '.koba/log');
-  main('commit', '-q', '-m', 'records');
-  main('push', '-q', 'origin', 'records:main'); // merged on the remote; the local checkout stays on another branch
-  const r = node('sync.mjs', dir);
+test('sync: counts the open koba-record issues and the record files not filed yet; says nothing when there are none', () => {
+  const { dir } = makeRemoteProject();
+  const gh = fakeGh();
+  assert.doesNotMatch(node('sync.mjs', dir, [], { env: gh.env }).stdout, /open record/);
+  assert.ok(gh.calls().includes('issue list --state open --label koba-record --limit 200 --json number,title'), gh.calls().join('\n'));
+  gh.setIssues([{ number: 4, title: 'record 2026-01-01-01: a' }, { number: 9, title: 'record 2026-01-02-01: b' }]);
+  write(dir, '.koba/log/2026-01-03-01.md', '---\nid: 2026-01-03-01\nkind: escaped\n---\n');
+  write(dir, '.koba/log/_template.md', '---\nid: YYYY-MM-DD-NN\n---\n');
+  const r = node('sync.mjs', dir, [], { env: gh.env });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /2 open records in \.koba\/log \(2026-01-01-01, 2026-01-01-03\)\. Run \/koba:retro/);
+  assert.match(r.stdout, /3 open records \(2 issues labeled koba-record: #4, #9; 1 file in \.koba\/log not filed yet: 2026-01-03-01\)\. Run \/koba:retro/);
+  assert.equal(gitIn(dir)('status', '--porcelain').trim(), '', 'a record file is not something git sees');
+
+  // Without gh (or with KOBA_ISSUES=0) the files are still counted, and sync does not fail.
+  const quiet = node('sync.mjs', dir, [], { env: { KOBA_ISSUES: '0' } });
+  assert.equal(quiet.status, 0, quiet.stdout + quiet.stderr);
+  assert.match(quiet.stdout, /1 open record \(1 file in \.koba\/log not filed yet: 2026-01-03-01\)\. Run \/koba:retro to turn it .* The open issues could not be read\./);
+});
+
+test('records: the title comes from the record, and the notice is empty when nothing is known', () => {
+  const titled = parseRecord('---\nid: 2026-01-01-01\ntitle: The simulator did not start   # one line\nkind: stopped            # stopped / note\nspec: 002\n---\n\n## What happened\n\nIt hung.\n');
+  assert.deepEqual([titled.id, titled.kind, titled.spec, titled.title], ['2026-01-01-01', 'stopped', '002', 'The simulator did not start']);
+  assert.equal(recordIssue(titled).title, 'record 2026-01-01-01: The simulator did not start');
+  assert.equal(recordIssue(titled).body, titled.text, 'the body is the record itself');
+  const untitled = parseRecord('---\nkind: note\n---\n\n## What happened\n\nThe fallback was taken.\n', '2026-01-01-02');
+  assert.equal(recordIssue(untitled).title, 'record 2026-01-01-02: The fallback was taken.');
+  assert.equal(openRecordsNotice({ issues: null, files: [] }), '');
+  assert.equal(openRecordsNotice({ issues: [], files: [] }), '');
 });
 
 test('run: refuses to start when the local main has commits that did not go through the remote', () => {
@@ -707,9 +720,12 @@ test('gate: does not pass without a verdict, after later changes, for an unappro
 
 test('init: places the templates, and does not overwrite on the second run', () => {
   const dir = makeProject({ koba: false });
+  write(dir, '.gitignore', 'node_modules/\n');
   const first = node('init.mjs', dir);
   assert.equal(first.status, 0, first.stderr);
-  assert.match(readFileSync(join(dir, 'CLAUDE.md'), 'utf8'), /<!-- koba -->/);
+  assert.ok(!existsSync(join(dir, 'CLAUDE.md')), 'koba writes nothing into the app\'s CLAUDE.md');
+  assert.ok(!existsSync(join(dir, '.koba/log')), 'no record template is placed in the app');
+  assert.deepEqual(readFileSync(join(dir, '.gitignore'), 'utf8').split('\n').filter((l) => l.startsWith('.koba/')).sort(), ['.koba/log/', '.koba/run/']);
   assert.ok(existsSync(join(dir, '.koba/setup.sh')));
   assert.match(readFileSync(join(dir, '.github/workflows/koba.yml'), 'utf8'), /koba\.yml@v\d+\.\d+\.\d+\n\s+with:\n\s+koba-ref: v\d+\.\d+\.\d+/, 'the workflow is pinned to the installed version');
   assert.ok(existsSync(join(dir, '.koba/ci-setup.sh')));
@@ -723,7 +739,32 @@ test('init: places the templates, and does not overwrite on the second run', () 
   write(dir, '.koba/verify.sh', 'exit 0\n');
   assert.equal(node('init.mjs', dir).status, 0);
   assert.equal(readFileSync(join(dir, '.koba/verify.sh'), 'utf8'), 'exit 0\n');
-  assert.equal(readFileSync(join(dir, 'CLAUDE.md'), 'utf8').match(/<!-- koba -->/g).length, 1);
+  assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8').match(/\.koba\/log\//g).length, 1, 'added once');
+});
+
+test('init: takes out the koba section an earlier version wrote into CLAUDE.md, and keeps the rest', () => {
+  const dir = makeProject({ koba: false });
+  const fragment = '<!-- koba -->\n## Working with koba (software factory)\n\nThis repository is developed on koba.\n\n- Do not ask a human to confirm\n';
+  write(dir, 'CLAUDE.md', `# App\n\nOur rules.\n\n${fragment}\n## Testing\n\nE2E does not wait on time.\n`);
+  const r = node('init.mjs', dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /removed: +the koba section of CLAUDE\.md/);
+  assert.equal(readFileSync(join(dir, 'CLAUDE.md'), 'utf8'), '# App\n\nOur rules.\n\n## Testing\n\nE2E does not wait on time.\n');
+  write(dir, 'CLAUDE.md', `# App\n\n${fragment}`);
+  assert.equal(node('init.mjs', dir).status, 0);
+  assert.equal(readFileSync(join(dir, 'CLAUDE.md'), 'utf8'), '# App\n', 'a section at the end goes to the end of the file');
+});
+
+test('session-context: a session in a koba project gets koba\'s rules from the plugin; other projects get nothing', () => {
+  const dir = makeProject();
+  const r = node('session-context.mjs', dir, [], { input: { hook_event_name: 'SessionStart', source: 'startup', cwd: dir } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /## Working with koba/);
+  assert.match(r.stdout, /never commit anything under `\.koba\/log\/`/);
+  const outside = makeProject({ koba: false });
+  const none = node('session-context.mjs', outside, [], { input: { hook_event_name: 'SessionStart', source: 'startup', cwd: outside } });
+  assert.equal(none.status, 0);
+  assert.equal(none.stdout, '');
 });
 
 test('merge: the pull request body shows the screenshots of the evidence page, pinned to the commit and 240 wide', () => {
@@ -871,51 +912,86 @@ test('merge: no follow-ups, no issue; and a waiting pull request gets no label',
   assert.ok(!gh.calls().some((c) => c.startsWith('issue') || c.startsWith('pr edit') || c.startsWith('label')), gh.calls().join('\n'));
 });
 
-// A stand-in for Claude Code that stops: it commits a stop record and leaves no verdict.
+// A stand-in for Claude Code that stops: it writes a stop record (and a note) in .koba/log/, commits nothing of
+// them, and leaves no verdict.
 function fakeStoppingClaude(recordText) {
   const bin = realpathSync(mkdtempSync(join(tmp, 'koba-stop-')));
   writeFileSync(join(bin, 'record.md'), recordText);
+  writeFileSync(join(bin, 'note.md'), '---\nid: 2026-01-01-02\ntitle: The fallback was taken\nkind: note\nspec: 002\n---\n\n## What happened\n\nUsed the fallback in ' + homedir() + '/y.\n');
   writeFileSync(join(bin, 'claude'), `#!/usr/bin/env bash
 [ "$1" = "--version" ] && exit 0
 mkdir -p .koba/log
 cp "${bin}/record.md" .koba/log/2026-01-01-01.md
-git add .koba/log && git commit -q -m "record"
+cp "${bin}/note.md" .koba/log/2026-01-01-02.md
 echo '{"result":"Stopped: the simulator did not start. Worked in ${homedir()}/x."}'
 `, { mode: 0o755 });
   return bin;
 }
 
 test('run: a run that does not reach a pull request opens an issue with the reasons and its stop record', () => {
-  const { dir } = makeRemoteProject();
-  gitIn(dir)('worktree', 'remove', '--force', join(dirname(dir), `${basename(dir)}.koba`, '002'));
+  const { dir, remote } = makeRemoteProject();
+  const worktree = join(dirname(dir), `${basename(dir)}.koba`, '002');
+  gitIn(dir)('worktree', 'remove', '--force', worktree);
   gitIn(dir)('branch', '-q', '-D', 'koba/002-approved');
   const gh = fakeGh();
-  const claude = fakeStoppingClaude('---\nid: 2026-01-01-01\nkind: stopped\nspec: 002\nstatus: open\n---\n\n## What happened\n\nThe simulator did not start.\n');
+  const claude = fakeStoppingClaude('---\nid: 2026-01-01-01\nkind: stopped\nspec: 002\n---\n\n## What happened\n\nThe simulator did not start.\n');
   const env = { PATH: `${claude}:${gh.env.PATH}` };
   const r = node('run.mjs', dir, ['002'], { env });
   assert.equal(r.status, 1, r.stdout + r.stderr);
   const calls = gh.calls();
   assert.ok(!calls.some((c) => c.startsWith('pr create')), 'no pull request');
-  const issue = calls.find((c) => c.startsWith('issue create --title spec 002 stopped --label koba-stopped'));
+  // One stop, one issue: the stop record goes into the koba-stopped issue, which is labeled as a record too.
+  const issue = calls.find((c) => c.startsWith('issue create --title spec 002 stopped --label koba-stopped --label koba-record'));
   assert.ok(issue, calls.join('\n'));
   const body = gh.bodyOf(issue);
   assert.match(body, /- no verifier verdict \(verdict\.json\)/);
   assert.match(body, /## Record 2026-01-01-01[\s\S]*The simulator did not start\./);
   assert.match(body, /koba\/002-approved/);
+  assert.match(body, /also the record of the stop/);
   assert.match(body, /Worked in ~\/x\./, 'the home path is not posted');
   assert.ok(!body.includes(homedir()));
   assert.match(r.stderr, /reported the stop: https:\/\/example\.invalid\/issues\/7/);
+  // Any other record becomes an issue of its own, labeled koba-record, with the record as its body.
+  const note = calls.find((c) => c.startsWith('issue create --title record 2026-01-01-02: The fallback was taken --label koba-record --body-file'));
+  assert.ok(note, calls.join('\n'));
+  assert.match(gh.bodyOf(note), /^---\nid: 2026-01-01-02[\s\S]*Used the fallback in ~\/y\./);
+  assert.ok(!gh.bodyOf(note).includes(homedir()));
+  assert.equal(calls.filter((c) => c.startsWith('issue create')).length, 2);
+  assert.match(r.stdout, /filed record 2026-01-01-02: https:\/\/example\.invalid\/issues\/7/);
+  // Filed records leave nothing behind, and nothing of them reached git.
+  assert.deepEqual(readdirSync(join(worktree, '.koba/log')), []);
+  assert.ok(!existsSync(join(dir, '.koba/log')));
+  assert.equal(execFileSync('git', ['ls-tree', '-r', '--name-only', 'koba/002-approved', '--', '.koba/log'], { cwd: remote, encoding: 'utf8' }).trim(), '', 'no record on the pushed branch');
 
-  // The same spec stops again while the issue is open: a comment, not a second issue.
+  // The same spec stops again while the issue is open: a comment, not a second issue, and the record label is added.
   gh.setIssues([{ number: 7, title: 'spec 002 stopped', url: 'https://example.invalid/issues/7' }]);
   assert.equal(node('run.mjs', dir, ['002'], { env }).status, 1);
   assert.ok(gh.calls().some((c) => c.startsWith('issue comment 7 --body-file')), gh.calls().join('\n'));
-  assert.equal(gh.calls().filter((c) => c.startsWith('issue create')).length, 1);
+  assert.ok(gh.calls().includes('issue edit 7 --add-label koba-record'), gh.calls().join('\n'));
+  assert.equal(gh.calls().filter((c) => c.startsWith('issue create --title spec 002')).length, 1);
 
-  // KOBA_ISSUES=0 turns the reporting off.
+  // KOBA_ISSUES=0 turns the reporting off: the records stay files, in the main checkout, and are counted.
   const quiet = fakeGh();
-  assert.equal(node('run.mjs', dir, ['002'], { env: { PATH: `${claude}:${quiet.env.PATH}`, KOBA_ISSUES: '0' } }).status, 1);
+  const off = node('run.mjs', dir, ['002'], { env: { PATH: `${claude}:${quiet.env.PATH}`, KOBA_ISSUES: '0' } });
+  assert.equal(off.status, 1);
   assert.ok(!quiet.calls().some((c) => c.startsWith('issue')), quiet.calls().join('\n'));
+  assert.deepEqual(readdirSync(join(dir, '.koba/log')).sort(), ['2026-01-01-01.md', '2026-01-01-02.md']);
+  assert.match(off.stdout, /kept record 2026-01-01-01 as a file \(KOBA_ISSUES=0\): .*\.koba\/log\/2026-01-01-01\.md/);
+  assert.match(off.stdout, /2 open records \(2 files in \.koba\/log not filed yet: 2026-01-01-01, 2026-01-01-02\)/);
+  assert.equal(gitIn(dir)('status', '--porcelain').trim(), '');
+});
+
+test('sync: a record file left in a finished worktree is kept in the main checkout', () => {
+  const { dir, worktree, git } = makeRemoteProject();
+  git('add', '-A');
+  git('commit', '-q', '-m', 'evidence');
+  git('push', '-q', 'origin', 'HEAD:main'); // the human merges the pull request on the remote
+  write(worktree, '.koba/log/2026-01-01-01.md', '---\nid: 2026-01-01-01\nkind: stopped\n---\n');
+  const r = node('sync.mjs', dir, [], { env: { KOBA_ISSUES: '0' } });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(!existsSync(worktree), 'the finished worktree is removed');
+  assert.ok(existsSync(join(dir, '.koba/log/2026-01-01-01.md')));
+  assert.match(r.stdout, /kept record 2026-01-01-01 as a file/);
 });
 
 test('run: a preflight failure is reported as an issue on a real run, and not on a dry run', () => {
