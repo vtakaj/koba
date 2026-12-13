@@ -1,7 +1,7 @@
 // Code shared by the koba hooks and commands.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -422,19 +422,25 @@ export function followUpIssue({ specId, title, items, pullRequestUrl, evidenceRe
 export function openIssue(dir, { title, body, label, description }) {
   if (process.env.KOBA_ISSUES === '0') return null;
   const gh = (args) => spawnSync('gh', args, { cwd: dir, encoding: 'utf8', timeout: 60000 });
-  const file = join(mkdtempSync(join(tmpdir(), 'koba-issue-')), 'body.md');
-  writeFileSync(file, body);
-  gh(['label', 'create', label, '--force', '--color', 'C2571A', '--description', description]);
-  const listed = gh(['issue', 'list', '--state', 'open', '--label', label, '--json', 'number,title,url']);
-  let existing = null;
+  const folder = mkdtempSync(join(tmpdir(), 'koba-issue-'));
+  const file = join(folder, 'body.md');
   try {
-    existing = JSON.parse(listed.stdout || '[]').find((issue) => issue.title === title) ?? null;
-  } catch {
-    existing = null;
+    writeFileSync(file, body);
+    gh(['label', 'create', label, '--force', '--color', 'C2571A', '--description', description]);
+    const listed = gh(['issue', 'list', '--state', 'open', '--label', label, '--json', 'number,title,url']);
+    let existing = null;
+    try {
+      existing = JSON.parse(listed.stdout || '[]').find((issue) => issue.title === title) ?? null;
+    } catch {
+      existing = null;
+    }
+    if (existing) {
+      return gh(['issue', 'comment', String(existing.number), '--body-file', file]).status === 0 ? existing.url : null;
+    }
+    const created = gh(['issue', 'create', '--title', title, '--label', label, '--body-file', file]);
+    return created.status === 0 ? created.stdout.trim() || 'opened' : null;
+  } finally {
+    // The body is only needed for the call: do not leave it in the temporary folder.
+    rmSync(folder, { recursive: true, force: true });
   }
-  if (existing) {
-    return gh(['issue', 'comment', String(existing.number), '--body-file', file]).status === 0 ? existing.url : null;
-  }
-  const created = gh(['issue', 'create', '--title', title, '--label', label, '--body-file', file]);
-  return created.status === 0 ? created.stdout.trim() || 'opened' : null;
 }
