@@ -33,6 +33,7 @@ When you are given a draft spec and no evidence folder (the spec skill does this
 
 - Criteria that can only be met by going against a testing rule in the project's `CLAUDE.md` (for example, an E2E screenshot or assertion of a state that lasts a fixed time, where the project says E2E must not depend on the moment). Name the criterion and quote the rule.
 - Criteria whose "How to verify" a machine cannot pass or fail.
+- Criteria that fix a figure the spec does not own and that other work on the base branch changes (the total number of tests in a summary line, a count of files). A pull request merged before the run makes it wrong. Name the criterion and say how to write it against the base branch, or as a count of what this spec adds.
 - Decisions in the work item that the implementation must show and that no criterion covers.
 - An empty `human_check` in a spec whose criteria change what a user sees (a new or changed screen, a color, a wording). The work would be merged with nobody looking at it.
 - "No findings" when there are none.

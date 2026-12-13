@@ -2,6 +2,14 @@
 
 Each entry names the record it came from (the ID in the app's `.koba/log/`).
 
+## v0.10.3 (2026-12-14)
+
+Retro after specs 019 to 024 (kotonoha records 2026-12-13-02, 2026-12-13-03, 2026-12-13-04). One stop in six runs: spec 021 asked for the summary line "193 passed", and the base branch had 205 tests by the time it ran, because another pull request was merged a minute after the spec's last commit. The spec was amended and run again (kotonoha#88, kotonoha#89).
+
+- The verifier's check of a draft spec reports a criterion that fixes a figure the spec does not own and that other work on the base branch changes (the total number of tests in a summary line, a count of files), and says how to write it against the base branch. The spec skill says the same to the author. A verification step with a second reader, and the wording that goes with it; a hook or lint cannot tell such a figure from one the spec owns. Seen for real: `koba-spec-check 021` on the spec as it was approved (kotonoha 09525d0) reported AC-14 under the new heading, with the count on the base branch. What confirms it: the number of runs that stop on an out-of-date figure (1 in spec 021; 0 is the target)
+- Not adopted: checking the figures of a spec again when its pull request is merged (the record's other proposal). The remote gate would have to know which figures in a spec depend on the base branch, and a figure written against the base branch needs no second check
+- Not fed back to koba: `npx expo install` cannot reach its host from the implementer's sandbox (records 2026-12-13-02 and 2026-12-13-04, the same cause twice). The command and its fallback belong to one framework, so they go in the app's `CLAUDE.md`. Both runs went on with the fallback and neither stopped. What a spec must say about a fallback is already in the spec skill (v0.6)
+
 ## v0.10.2 (2026-12-13)
 
 - Fixed: koba left files in the system's temporary folder. The tests of koba left about a hundred folders a run (scripts and git repositories; some 4,700 had gathered on the owner's machine), and the machine's malware scanner asked the owner about one of them (reported by the owner; no record). `koba-merge` and the issue reporting each left the body file of every pull request and issue they opened. The tests now write under one folder and remove it when they end; the commands remove a body file after the call. Seen for real: the count of `koba-*` folders is the same before and after a run of the tests
