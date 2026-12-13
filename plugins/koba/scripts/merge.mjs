@@ -17,7 +17,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { branchChanges, classifyRisk, followUpIssue, git, githubRepoUrl, homeForms, kobaVersion, loadConfig, matchesAny, openIssue, pendingChanges, pullRequestBody, readJson, runSummary, specHumanChecks, specIssues, closingLines, tryGit, writeJson } from './lib.mjs';
+import { trackedRecords, branchChanges, classifyRisk, followUpIssue, git, githubRepoUrl, homeForms, kobaVersion, loadConfig, matchesAny, openIssue, pendingChanges, pullRequestBody, readJson, runSummary, specHumanChecks, specIssues, closingLines, tryGit, writeJson } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = process.cwd();
@@ -150,6 +150,10 @@ if (changedFiles.length > 0 && homedir().split('/').filter(Boolean).length >= 2)
   }
   if (leaking.size > 0) blockers.push(`the local home path is in: ${[...leaking].slice(0, 5).join(', ')}`);
 }
+
+// 4b. The branch puts no record into git: records are issues (ADR 0002)
+const records = trackedRecords(dir, config.base_branch);
+if (records.length > 0) blockers.push(`the branch commits records, which belong in issues: ${records.slice(0, 5).join(', ')}`);
 
 // 5. Whether the change requires human approval: a hard-to-undo change, or a point the spec leaves to a human's eye.
 // The spec is read from the base branch, where the owner approved it.

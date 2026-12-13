@@ -120,10 +120,11 @@ The gate has two halves.
 2. Verification passes again in the current state
 3. The verifier passed it, and no change subject to verification was made after that
 4. What the branch changes does not name the local home path (it contains the user name, and the remote may be public)
-5. It contains no hard-to-undo change (`human_review_paths` in `.koba/config.json`)
-6. The spec leaves nothing for a human to look at (`human_check` in the spec's front matter is an empty list, read from the base branch)
+5. The branch commits no record (no file added or changed under `.koba/log/`): records are issues
+6. It contains no hard-to-undo change (`human_review_paths` in `.koba/config.json`)
+7. The spec leaves nothing for a human to look at (`human_check` in the spec's front matter is an empty list, read from the base branch)
 
-If 1 to 4 are not met, it stops. Otherwise it marks the spec `done` on the work branch, pushes the branch, and opens a pull request with the evidence page as its body. If 5 or 6 applies, or auto-merge is off, the pull request waits for a human. Otherwise `koba-merge` asks the remote to merge it automatically once the checks pass, and labels it `merged-by-koba`.
+If 1 to 5 are not met, it stops. Otherwise it marks the spec `done` on the work branch, pushes the branch, and opens a pull request with the evidence page as its body. If 6 or 7 applies, or auto-merge is off, the pull request waits for a human. Otherwise `koba-merge` asks the remote to merge it automatically once the checks pass, and labels it `merged-by-koba`.
 
 `human_check` is how the factory knows that a change shows something a test cannot judge: the look of a screen, a wording. The author of the spec lists those points; the owner approves the list with the spec. An empty list says "the machine checks are enough", and a spec without the field waits for a human.
 
@@ -132,7 +133,7 @@ If 1 to 4 are not met, it stops. Otherwise it marks the spec `done` on the work 
 **Remote: required checks on main.** Nothing reaches main except through a pull request whose checks pass.
 
 - `koba / verify` runs `.koba/verify.sh` on a clean runner
-- `koba / gate` checks, for a `koba/*` branch: the spec is approved on main (not just on the branch), the verifier passed it and nothing changed after, and the branch did not change the files that decide pass/fail. The rules are read from main
+- `koba / gate` checks, for a `koba/*` branch: the spec is approved on main (not just on the branch), the verifier passed it and nothing changed after, the branch did not change the files that decide pass/fail, and it commits no record. The rules are read from main
 
 A check that is too slow or too unreliable to block every pull request (an iOS simulator on a macOS runner, for example) can run after the merge instead: set `after-merge-runs-on` in the app's workflow, and `koba / after-merge` runs `.koba/verify.sh` again on that runner after each push to main, with `KOBA_STAGE=after-merge`. It is not a required check: it tells you that main broke, it does not prevent it.
 
@@ -171,6 +172,7 @@ Auto-merge (`auto_merge`) starts off. `would_auto` in `merge.json` keeps "would 
 | Approved specs, the verification settings, the permission settings | The pre-edit hook denies the edit |
 | `koba-verify` run inside the sandbox by mistake | The pre-command hook denies a Bash call that joins `koba-verify` to another command, a pipe, or a redirect |
 | The user name in a public repository | `koba-run` replaces the local home path in the run's evidence and in the issues it opens; `koba-merge` does not pass a branch whose changes name it |
+| The app's history, from koba's records | `.koba/log/` is ignored by git; `koba-merge` and `koba / gate` do not pass a work branch that commits a record |
 | Finishing while unverified | The pre-finish hook blocks it (up to 3 times) |
 | main | On the remote, a ruleset requires a pull request and the checks `koba / verify` and `koba / gate`, and blocks force-pushes and deletion. Locally, permission rules deny `git merge`, pushing to main, and force-pushing |
 | Outside the work folder | The sandbox. The way out (re-running without the sandbox) is closed |

@@ -298,6 +298,15 @@ function keepRecord(file, keepDir) {
   return target;
 }
 
+// Record files a branch adds or changes in git since it left `base` (removing them is fine). Records are issues and
+// .koba/log/ is ignored by git, so such a file was added on purpose (`git add -f`) and would put a record in the app's
+// history (ADR 0002).
+export function trackedRecords(dir, base) {
+  const mergeBase = tryGit(dir, ['merge-base', base, 'HEAD']);
+  if (!mergeBase) return [];
+  return (tryGit(dir, ['diff', '--name-only', '--diff-filter=d', '-z', mergeBase, 'HEAD', '--', '.koba/log']) ?? '').split('\0').filter(Boolean);
+}
+
 // The open `koba-record` issues, or null when they cannot be read (no `gh`, not signed in, no GitHub remote,
 // KOBA_ISSUES=0). Reading them never fails a command.
 export function openRecordIssues(dir) {

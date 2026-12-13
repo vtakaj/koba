@@ -718,6 +718,36 @@ test('gate: does not pass without a verdict, after later changes, for an unappro
   assert.match(r3.stdout, /changed protected files: \.koba\/verify\.sh/);
 });
 
+test('merge and gate: a work branch that commits a record does not pass; one that removes old records does', () => {
+  const dir = makeProject();
+  const git = gitIn(dir);
+  write(dir, '.koba/log/2025-12-01-01.md', '---\nid: 2025-12-01-01\n---\n');
+  git('add', '-f', '.koba/log');
+  git('commit', '-q', '-m', 'an old record, from before v0.11.0');
+  makeBranch(dir);
+  write(dir, '.koba/log/2026-01-01-01.md', '---\nid: 2026-01-01-01\nkind: stopped\n---\n');
+  git('add', '-f', '.koba/log/2026-01-01-01.md');
+  git('commit', '-q', '-m', 'commit a record');
+  assert.equal(node('verify.mjs', dir, ['002']).status, 0);
+  write(dir, '.koba/evidence/002/verdict.json', JSON.stringify({ spec: '002', verdict: 'pass', head: git('rev-parse', 'HEAD').trim() }));
+  git('add', '-A');
+  git('commit', '-q', '-m', 'evidence');
+  const merged = node('merge.mjs', dir, ['002']);
+  assert.equal(merged.status, 1, merged.stdout + merged.stderr);
+  assert.match(merged.stderr, /the branch commits records, which belong in issues: \.koba\/log\/2026-01-01-01\.md/);
+  assert.doesNotMatch(merged.stderr, /2025-12-01-01/, 'a record already on the base branch is not the branch\'s doing');
+  const r = gate(dir);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /a work branch commits records, which belong in issues: \.koba\/log\/2026-01-01-01\.md/);
+
+  git('rm', '-q', '-r', '--cached', '.koba/log');
+  git('commit', '-q', '-m', 'remove the records from git');
+  write(dir, '.koba/evidence/002/verdict.json', JSON.stringify({ spec: '002', verdict: 'pass', head: git('rev-parse', 'HEAD').trim() }));
+  git('add', '-A');
+  git('commit', '-q', '-m', 'evidence');
+  assert.doesNotMatch(gate(dir).stdout, /commits records/, 'removing records from git is fine');
+});
+
 test('init: places the templates, and does not overwrite on the second run', () => {
   const dir = makeProject({ koba: false });
   write(dir, '.gitignore', 'node_modules/\n');

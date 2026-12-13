@@ -10,6 +10,7 @@ What belongs to koba stops producing changes in the app's git repository ([ADR 0
 - `/koba:record` outside a run opens the issue with `gh`, or keeps the file. The record template moved into the skill (`skills/record/template.md`), with a `title` field and no `status`. `/koba:retro` reads the open issues and closes each with a comment (the koba version that adopted it, or why not), instead of editing `status:`
 - The "open records" line of `koba-sync` and `koba-run` counts the open `koba-record` issues and the record files not filed yet. It says so when the issues cannot be read, and does not fail
 - koba's working rules left the app's `CLAUDE.md`: they are in `plugins/koba/rules.md`, given to sessions in a koba project by a new `SessionStart` hook, and the implementer and the verifier carry theirs in their definitions. `koba-init` no longer writes into `CLAUDE.md`; run again in an app set up by an earlier version, it removes the `<!-- koba -->` section. It also adds `.koba/log/` to `.gitignore`
+- New gate condition: `koba-merge` and `koba / gate` do not pass a work branch that adds or changes a file under `.koba/log/` (only `git add -f` can put one there now). Removing old records from git passes. This tightens the gate; it applies to an app once its workflow is pinned to v0.11.0
 - Not changed: `.koba/evidence/` stays in git, because the remote gate reads it from the branch
 
 ## v0.10.3 (2026-12-14)
