@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -8,6 +8,12 @@ import { fileURLToPath } from 'node:url';
 import { closingLines, githubRepoUrl, globToRegExp, pullRequestBody, runSummary, specHumanChecks, specIssues, stopIssue, verifyNotAlone } from '../plugins/koba/scripts/lib.mjs';
 
 const scripts = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugins', 'koba', 'scripts');
+
+// Everything a test writes goes under one folder, removed when the tests end. The commands under test get it as
+// their TMPDIR too. Until v0.10.2 each run left about a hundred folders of scripts and git repositories in the
+// system's temporary folder, and the machine's malware scanner asked about one of them.
+const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'koba-tests-')));
+process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
 
 function gitIn(dir) {
   return (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -20,7 +26,7 @@ function write(dir, rel, text) {
 
 // humanCheck is the spec's `human_check` list as written in its front matter; null leaves the field out.
 function makeProject({ koba = true, verify = 'exit 0', config = {}, humanCheck = '[]' } = {}) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'koba-test-')));
+  const dir = realpathSync(mkdtempSync(join(tmp, 'koba-test-')));
   const git = gitIn(dir);
   git('init', '-q', '-b', 'main');
   git('config', 'user.email', 'test@example.invalid');
@@ -42,7 +48,7 @@ function node(script, dir, args = [], { input, env = {} } = {}) {
     cwd: dir,
     input: input === undefined ? undefined : JSON.stringify(input),
     encoding: 'utf8',
-    env: { ...process.env, CLAUDE_PROJECT_DIR: dir, ...env },
+    env: { ...process.env, TMPDIR: tmp, CLAUDE_PROJECT_DIR: dir, ...env },
   });
 }
 
@@ -392,7 +398,7 @@ test('run: preflight stops when git cannot decide the commit identity', () => {
 
 test('run: the evidence of the run does not keep the home path, in either of the forms it appears in', () => {
   const dir = makeProject();
-  const bin = realpathSync(mkdtempSync(join(tmpdir(), 'koba-claude-')));
+  const bin = realpathSync(mkdtempSync(join(tmp, 'koba-claude-')));
   const home = homedir();
   const said = { result: `done in ${home}/x`, permission_denials: [{ command: `cd /private/tmp/claude-1/${home.replaceAll('/', '-')}-projects-app/s` }] };
   writeFileSync(join(bin, 'claude'), `#!/usr/bin/env bash\ncat <<'JSON'\n${JSON.stringify(said)}\nJSON\n`, { mode: 0o755 });
@@ -406,10 +412,16 @@ test('run: the evidence of the run does not keep the home path, in either of the
 // A stand-in for the GitHub CLI: logs its arguments, reports no existing pull request, and "merges" by moving the
 // remote's main to the pushed branch head.
 function fakeGh() {
-  const bin = realpathSync(mkdtempSync(join(tmpdir(), 'koba-gh-')));
+  const bin = realpathSync(mkdtempSync(join(tmp, 'koba-gh-')));
   const log = join(bin, 'calls.log');
   writeFileSync(join(bin, 'gh'), `#!/usr/bin/env bash
 echo "$*" >> "${log}"
+# The command removes the body file after the call: keep what was handed over.
+prev=""
+for a in "$@"; do
+  if [ "$prev" = "--body-file" ]; then mkdir -p "${bin}/kept$(dirname "$a")" && cp "$a" "${bin}/kept$a"; fi
+  prev="$a"
+done
 case "$1 $2" in
   "pr view") exit 1 ;;
   "pr create") echo "https://example.invalid/pull/1" ;;
@@ -423,14 +435,14 @@ esac
     calls: () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []),
     // The open issues the remote reports from now on.
     setIssues: (issues) => writeFileSync(join(bin, 'issues.json'), JSON.stringify(issues)),
-    bodyOf: (call) => readFileSync(/--body-file (\S+)/.exec(call)[1], 'utf8'),
+    bodyOf: (call) => readFileSync(join(bin, 'kept', /--body-file (\S+)/.exec(call)[1]), 'utf8'),
   };
 }
 
 // A project with a bare remote, and the work for spec 002 committed in a worktree with the verifier's pass.
 function makeRemoteProject(config = {}) {
   const dir = makeProject({ config });
-  const remote = realpathSync(mkdtempSync(join(tmpdir(), 'koba-remote-')));
+  const remote = realpathSync(mkdtempSync(join(tmp, 'koba-remote-')));
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
   const main = gitIn(dir);
   main('remote', 'add', 'origin', remote);
@@ -526,7 +538,7 @@ test('run: brings the local main up to date from the remote and removes worktree
 // For the queue: a stand-in for Claude Code that commits a file and leaves the verifier's pass, and a GitHub CLI whose
 // "human" merges a pull request (moves the remote's main to the work branch) the first time its state is asked for.
 function fakeQueueTools({ humanMerges = true } = {}) {
-  const bin = realpathSync(mkdtempSync(join(tmpdir(), 'koba-queue-')));
+  const bin = realpathSync(mkdtempSync(join(tmp, 'koba-queue-')));
   writeFileSync(join(bin, 'claude'), `#!/usr/bin/env bash
 [ "$1" = "--version" ] && exit 0
 id="\${2##* }"
@@ -555,7 +567,7 @@ function makeQueueProject() {
   write(dir, 'specs/003-next.md', '---\nid: 003\nstatus: approved\n---\n');
   main('add', '-A');
   main('commit', '-q', '-m', 'spec 003 approved');
-  const remote = realpathSync(mkdtempSync(join(tmpdir(), 'koba-remote-')));
+  const remote = realpathSync(mkdtempSync(join(tmp, 'koba-remote-')));
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
   main('remote', 'add', 'origin', remote);
   main('push', '-q', '-u', 'origin', 'main');
@@ -740,8 +752,8 @@ test('merge: the body handed to the pull request is the evidence page', () => {
   assert.equal(r.status, 3, r.stdout + r.stderr);
   const create = gh.calls().find((c) => c.startsWith('pr create'));
   const bodyFile = /--body-file (\S+)/.exec(create)?.[1];
-  assert.ok(bodyFile && existsSync(bodyFile), create);
-  assert.match(readFileSync(bodyFile, 'utf8'), /!\[Top\]\(top\.png\)/, 'the test remote is not GitHub, so the page is unchanged');
+  assert.ok(bodyFile && !existsSync(bodyFile), 'the body file is not left in the temporary folder');
+  assert.match(gh.bodyOf(create), /!\[Top\]\(top\.png\)/, 'the test remote is not GitHub, so the page is unchanged');
 });
 
 test('merge: the pull request closes the issues the approved spec names, each with its own keyword', () => {
@@ -861,7 +873,7 @@ test('merge: no follow-ups, no issue; and a waiting pull request gets no label',
 
 // A stand-in for Claude Code that stops: it commits a stop record and leaves no verdict.
 function fakeStoppingClaude(recordText) {
-  const bin = realpathSync(mkdtempSync(join(tmpdir(), 'koba-stop-')));
+  const bin = realpathSync(mkdtempSync(join(tmp, 'koba-stop-')));
   writeFileSync(join(bin, 'record.md'), recordText);
   writeFileSync(join(bin, 'claude'), `#!/usr/bin/env bash
 [ "$1" = "--version" ] && exit 0
@@ -908,12 +920,12 @@ test('run: a run that does not reach a pull request opens an issue with the reas
 
 test('run: a preflight failure is reported as an issue on a real run, and not on a dry run', () => {
   const dir = makeProject({ verify: 'echo "browser cannot start"; exit 1' });
-  const remote = realpathSync(mkdtempSync(join(tmpdir(), 'koba-remote-')));
+  const remote = realpathSync(mkdtempSync(join(tmp, 'koba-remote-')));
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
   gitIn(dir)('remote', 'add', 'origin', remote);
   gitIn(dir)('push', '-q', '-u', 'origin', 'main');
   const gh = fakeGh();
-  const bin = realpathSync(mkdtempSync(join(tmpdir(), 'koba-claude-')));
+  const bin = realpathSync(mkdtempSync(join(tmp, 'koba-claude-')));
   writeFileSync(join(bin, 'claude'), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 });
   const env = { PATH: `${bin}:${gh.env.PATH}` };
   assert.equal(node('run.mjs', dir, ['002', '--dry-run'], { env }).status, 2);
@@ -933,7 +945,7 @@ test('stop issue: says so when no reason was recorded', () => {
 
 // A stand-in for Claude Code that keeps its arguments and answers the way a finished run does.
 function fakeVerifier(body) {
-  const bin = realpathSync(mkdtempSync(join(tmpdir(), 'koba-check-')));
+  const bin = realpathSync(mkdtempSync(join(tmp, 'koba-check-')));
   writeFileSync(join(bin, 'claude'), `#!/usr/bin/env bash\n[ "$1" = "--version" ] && exit 0\nprintf '%s\\n' "$@" > "${bin}/args"\n${body}\n`, { mode: 0o755 });
   return { bin, env: { PATH: `${bin}:${process.env.PATH}` } };
 }

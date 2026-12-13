@@ -13,7 +13,7 @@
 //
 // --approve and --reject are for humans. Agents are not allowed to use them (deny in .claude/settings.json).
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -215,6 +215,7 @@ if (online) {
     }
     const created = run('gh', ['pr', 'create', '--base', config.base_branch, '--head', branch, '--title', `spec ${specId}${title ? `: ${title}` : ''}`,
       ...(bodyFile ? ['--body-file', bodyFile] : ['--body', `Evidence: ${evidenceRel}${closing ? `\n\n${closing}` : ''}`])]);
+    if (bodyFile) rmSync(dirname(bodyFile), { recursive: true, force: true });
     if (created.status !== 0) fail(1, `pushed ${branch}, but could not open a pull request.\n${(created.stderr || '').trim()}`);
     url = created.stdout.trim();
 
