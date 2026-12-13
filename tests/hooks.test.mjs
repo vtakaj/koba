@@ -263,6 +263,8 @@ test('spec: human_check is a list, and a spec without the field says nothing', (
   // A comma inside brackets or quotation marks does not end an item; an apostrophe inside a word opens no quotation.
   assert.deepEqual(specHumanChecks('---\nhuman_check: [the answer in 014-hint.png (shown words, the faint word, and no trace of the rest), the whole answer, "one, two", the owner\'s phone, 「足す、練習」の文言, a list [a, b] in it]   # note [x]\n---\n'),
     ['the answer in 014-hint.png (shown words, the faint word, and no trace of the rest)', 'the whole answer', 'one, two', "the owner's phone", '「足す、練習」の文言', 'a list [a, b] in it']);
+  assert.deepEqual(specHumanChecks('---\nhuman_check: [the sentences in the table "The chunks", "a, b" first, \'whole\']\n---\n'),
+    ['the sentences in the table "The chunks"', '"a, b" first', 'whole'], 'a quotation mark at one end only stays');
   assert.deepEqual(specHumanChecks('---\nhuman_check: [an unclosed (bracket, still two items]\n---\n').length, 1);
 });
 

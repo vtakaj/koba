@@ -293,7 +293,12 @@ export function specHumanChecks(specText) {
   const head = /^---\n([\s\S]*?)\n---/.exec(String(specText || ''))?.[1] ?? '';
   const list = frontMatterList(head, 'human_check');
   if (list === null) return null;
-  return splitList(list).map((item) => item.replace(/^["']|["']$/g, '')).filter(Boolean);
+  return splitList(list).map(unquote).filter(Boolean);
+}
+// An item written in quotation marks, without them. A mark at one end only is part of the words: `the table "The
+// chunks"` lost its last mark (kotonoha#69).
+function unquote(item) {
+  return item.replace(/^(["'])(.*)\1$/, '$2');
 }
 // The inside of a one-line list in the front matter (`name: [a, b]   # note`), or null when the field is not there.
 // The list ends at the `]` that closes it, so that an item may hold brackets of its own and the note may too.
@@ -336,7 +341,7 @@ function splitList(list) {
 // merge (kotonoha#46 after kotonoha#51). Anything that is not a positive whole number is dropped.
 export function specIssues(specText) {
   const head = /^---\n([\s\S]*?)\n---/.exec(String(specText || ''))?.[1] ?? '';
-  const numbers = splitList(frontMatterList(head, 'issues') ?? '').map((item) => /^#?([1-9]\d*)$/.exec(item.replace(/^["']|["']$/g, ''))?.[1]).filter(Boolean).map(Number);
+  const numbers = splitList(frontMatterList(head, 'issues') ?? '').map((item) => /^#?([1-9]\d*)$/.exec(unquote(item))?.[1]).filter(Boolean).map(Number);
   return [...new Set(numbers)];
 }
 // GitHub closes an issue only when each number has its own keyword ("Closes #1, #2" closes the first alone).
