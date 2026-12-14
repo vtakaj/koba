@@ -213,6 +213,8 @@ export function syncWithRemote(top, config, log = () => {}) {
     const wt = join(root, name);
     const branch = tryGit(wt, ['rev-parse', '--abbrev-ref', 'HEAD']);
     if (!branch || !branch.startsWith('koba/') || tryGit(wt, ['status', '--porcelain']) !== '' || !merged(branch)) continue;
+    // A record file is ignored by git, and would go with the worktree: keep it in the main checkout (ADR 0002).
+    for (const record of localRecords(wt)) log(`kept record ${record.id} as a file: ${keepRecord(record.file, join(top, '.koba', 'log'))}`);
     if (spawnSync('git', ['worktree', 'remove', wt], { cwd: top }).status === 0) {
       spawnSync('git', ['branch', '-q', '-D', branch], { cwd: top });
       removed.push(branch);
@@ -232,30 +234,103 @@ export function syncWithRemote(top, config, log = () => {}) {
   return { removed };
 }
 
-// The records in .koba/log/ that are still `status: open`: what a retro has not yet turned into a change to koba or
-// rejected. Read from a git ref when one is given (the base branch, whatever is checked out), else from the files.
-// Nothing starts a retro by itself, so the commands a human runs anyway report these (record 2026-12-09-04's retro).
-export function openRecords(dir, ref = null) {
-  const logDir = join('.koba', 'log');
-  const names = ref
-    ? (tryGit(dir, ['ls-tree', '--name-only', `${ref}:${logDir}`]) ?? '').split('\n')
-    : existsSync(join(dir, logDir)) ? readdirSync(join(dir, logDir)) : [];
-  const records = [];
-  for (const name of names.filter((n) => n.endsWith('.md') && !n.startsWith('_')).sort()) {
-    const text = ref ? tryGit(dir, ['show', `${ref}:${logDir}/${name}`]) : readFileSync(join(dir, logDir, name), 'utf8');
-    const head = /^---\n([\s\S]*?)\n---/.exec(text ?? '')?.[1] ?? '';
-    if (!/^status:\s*open\b/m.test(head)) continue;
-    const field = (key) => new RegExp(`^${key}:\\s*(\\S+)`, 'm').exec(head)?.[1] ?? '';
-    records.push({ id: field('id') || name.replace(/\.md$/, ''), kind: field('kind'), spec: field('spec'), text: text ?? '' });
-  }
-  return records;
+// Records: what a run or an operator writes when work stopped, a human fixed something, or a defect slipped past
+// verification. They live as issues labeled `koba-record` in the app's repository, not in its git history
+// (ADR 0002). During a run the agent writes the record as a file in .koba/log/, which git ignores: the stop-gate
+// reads it there, and koba-run files it as an issue when the run ends.
+export const RECORD_LABEL = 'koba-record';
+export const RECORD_DESCRIPTION = 'A stop, a human fix, or an escaped defect, waiting for a koba retro';
+
+// The fields of a record, from its text. The title is the `title:` field, else the first line under "What happened".
+export function parseRecord(text, fallbackId = '') {
+  const head = /^---\n([\s\S]*?)\n---/.exec(String(text))?.[1] ?? '';
+  const word = (key) => new RegExp(`^${key}:[ \\t]*([^\\s#]\\S*)`, 'm').exec(head)?.[1] ?? '';
+  const line = (key) => (new RegExp(`^${key}:[ \\t]*(.*)$`, 'm').exec(head)?.[1] ?? '').replace(/\s+#\s.*$/, '').trim();
+  const happened = /^## What happened[ \t]*\n+([^\n#][^\n]*)/m.exec(String(text))?.[1]?.trim() ?? '';
+  let title = line('title') || happened;
+  if (title.length > 100) title = `${title.slice(0, 97)}...`;
+  return { id: word('id') || fallbackId, kind: word('kind'), spec: word('spec'), title, text: String(text) };
 }
 
-// One line for the human: how many records wait for a retro, and what to run. Empty when there are none.
-export function openRecordsNotice(records) {
-  if (records.length === 0) return '';
-  const ids = records.map((r) => r.id).join(', ');
-  return `${records.length} open record${records.length === 1 ? '' : 's'} in .koba/log (${ids}). Run /koba:retro to turn ${records.length === 1 ? 'it' : 'them'} into proposed changes to koba.`;
+// The record files in .koba/log/ under dir (the template, if one is left there, is not a record).
+export function localRecords(dir) {
+  const logDir = join(dir, '.koba', 'log');
+  if (!existsSync(logDir)) return [];
+  return readdirSync(logDir).filter((n) => n.endsWith('.md') && !n.startsWith('_')).sort().map((name) => {
+    const file = join(logDir, name);
+    return { ...parseRecord(readFileSync(file, 'utf8'), name.replace(/\.md$/, '')), file };
+  });
+}
+
+// The issue a record becomes: the record itself is the body.
+export function recordIssue(record) {
+  const what = [record.kind, record.spec && `spec ${record.spec}`].filter(Boolean).join(', ');
+  return { title: `record ${record.id}: ${record.title || what || 'no title'}`, body: record.text };
+}
+
+// Files each record as an issue on the remote and removes its file. A record whose issue cannot be opened (no remote,
+// no `gh`, KOBA_ISSUES=0, an error) stays a file, moved to keepDir when it is elsewhere: a worktree is removed once
+// its branch is merged, and git does not keep an ignored file. Returns one line per record, for the human.
+export function fileRecords(records, { dir, keepDir, home, online = true }) {
+  const lines = [];
+  for (const record of records) {
+    const url = online ? openIssue(dir, { ...recordIssue(record), body: redactHome(record.text, home), label: RECORD_LABEL, description: RECORD_DESCRIPTION }) : null;
+    if (url) {
+      rmSync(record.file, { force: true });
+      lines.push(`filed record ${record.id}: ${url}`);
+    } else {
+      const kept = keepRecord(record.file, keepDir);
+      const why = !online ? 'no remote' : process.env.KOBA_ISSUES === '0' ? 'KOBA_ISSUES=0' : 'the issue could not be opened';
+      lines.push(`kept record ${record.id} as a file (${why}): ${kept}. File it with /koba:record, then delete the file.`);
+    }
+  }
+  return lines;
+}
+
+function keepRecord(file, keepDir) {
+  if (resolve(dirname(file)) === resolve(keepDir)) return file;
+  mkdirSync(keepDir, { recursive: true });
+  const name = basename(file, '.md');
+  let target = join(keepDir, `${name}.md`);
+  for (let n = 2; existsSync(target); n++) target = join(keepDir, `${name}-${n}.md`);
+  writeFileSync(target, readFileSync(file));
+  rmSync(file, { force: true });
+  return target;
+}
+
+// Record files a branch adds or changes in git since it left `base` (removing them is fine). Records are issues and
+// .koba/log/ is ignored by git, so such a file was added on purpose (`git add -f`) and would put a record in the app's
+// history (ADR 0002).
+export function trackedRecords(dir, base) {
+  const mergeBase = tryGit(dir, ['merge-base', base, 'HEAD']);
+  if (!mergeBase) return [];
+  return (tryGit(dir, ['diff', '--name-only', '--diff-filter=d', '-z', mergeBase, 'HEAD', '--', '.koba/log']) ?? '').split('\0').filter(Boolean);
+}
+
+// The open `koba-record` issues, or null when they cannot be read (no `gh`, not signed in, no GitHub remote,
+// KOBA_ISSUES=0). Reading them never fails a command.
+export function openRecordIssues(dir) {
+  if (process.env.KOBA_ISSUES === '0') return null;
+  const listed = spawnSync('gh', ['issue', 'list', '--state', 'open', '--label', RECORD_LABEL, '--limit', '200', '--json', 'number,title'], { cwd: dir, encoding: 'utf8', timeout: 60000 });
+  if (listed.status !== 0) return null;
+  try {
+    const issues = JSON.parse(listed.stdout || '[]');
+    return Array.isArray(issues) ? issues : null;
+  } catch {
+    return null;
+  }
+}
+
+// One line for the human: how many records wait for a retro, and what to run. Empty when there are none known.
+// Nothing starts a retro by itself, so the commands a human runs anyway report these (record 2026-12-09-04's retro).
+export function openRecordsNotice({ issues, files }) {
+  const parts = [];
+  if (issues?.length) parts.push(`${issues.length} issue${issues.length === 1 ? '' : 's'} labeled ${RECORD_LABEL}: ${issues.map((i) => `#${i.number}`).join(', ')}`);
+  if (files.length) parts.push(`${files.length} file${files.length === 1 ? '' : 's'} in .koba/log not filed yet: ${files.map((r) => r.id).join(', ')}`);
+  const total = (issues?.length ?? 0) + files.length;
+  if (total === 0) return '';
+  const unread = issues === null ? ' The open issues could not be read.' : '';
+  return `${total} open record${total === 1 ? '' : 's'} (${parts.join('; ')}). Run /koba:retro to turn ${total === 1 ? 'it' : 'them'} into proposed changes to koba.${unread}`;
 }
 
 // The web address of a GitHub remote, or null for any other remote (a local path, another host).
@@ -402,7 +477,12 @@ export function stopIssue({ specId, branch, stage, reasons = [], records = [], r
   if (stage !== 'preflight') lines.push(`The work so far is on the branch \`${branch}\` (pushed when the remote took it) and in its worktree.`, '');
   for (const record of records) lines.push(`## Record ${record.id}`, '', record.text.trim().slice(0, 6000), '');
   if (runText.trim()) lines.push('## What the run reported', '', runText.trim().slice(0, 4000), '');
-  lines.push('## To go on', '', `Fix what the reasons name, then run \`koba-run ${specId}\` again: it continues in the same worktree. Close this issue when the spec has its pull request.`, '');
+  lines.push('## To go on', '', `Fix what the reasons name, then run \`koba-run ${specId}\` again: it continues in the same worktree.`, '');
+  // An issue that carries the stop record is that record too (label koba-record): a retro closes it, not the pull
+  // request, so that one stop is one issue (ADR 0002).
+  lines.push(records.length > 0
+    ? `This issue is also the record of the stop (label \`koba-record\`). When the spec has its pull request, remove the label \`koba-stopped\`; \`/koba:retro\` closes the issue with its outcome.`
+    : 'Close this issue when the spec has its pull request.', '');
   if (koba?.version) lines.push(`koba v${koba.version}`);
   return { title: `spec ${specId} stopped`, body: lines.join('\n') };
 }
@@ -424,14 +504,15 @@ export function followUpIssue({ specId, title, items, pullRequestUrl, evidenceRe
 
 // Opens an issue on the remote, or adds a comment to the open issue with the same title. Returns its address, or null
 // when it could not be done: reporting is never what fails a run. KOBA_ISSUES=0 turns it off.
-export function openIssue(dir, { title, body, label, description }) {
+// `also` adds more labels ({ label, description }); the open issue is still found by `label` and its title.
+export function openIssue(dir, { title, body, label, description, also = [] }) {
   if (process.env.KOBA_ISSUES === '0') return null;
   const gh = (args) => spawnSync('gh', args, { cwd: dir, encoding: 'utf8', timeout: 60000 });
   const folder = mkdtempSync(join(tmpdir(), 'koba-issue-'));
   const file = join(folder, 'body.md');
   try {
     writeFileSync(file, body);
-    gh(['label', 'create', label, '--force', '--color', 'C2571A', '--description', description]);
+    for (const l of [{ label, description }, ...also]) gh(['label', 'create', l.label, '--force', '--color', 'C2571A', '--description', l.description]);
     const listed = gh(['issue', 'list', '--state', 'open', '--label', label, '--json', 'number,title,url']);
     let existing = null;
     try {
@@ -440,9 +521,11 @@ export function openIssue(dir, { title, body, label, description }) {
       existing = null;
     }
     if (existing) {
-      return gh(['issue', 'comment', String(existing.number), '--body-file', file]).status === 0 ? existing.url : null;
+      if (gh(['issue', 'comment', String(existing.number), '--body-file', file]).status !== 0) return null;
+      for (const l of also) gh(['issue', 'edit', String(existing.number), '--add-label', l.label]);
+      return existing.url;
     }
-    const created = gh(['issue', 'create', '--title', title, '--label', label, '--body-file', file]);
+    const created = gh(['issue', 'create', '--title', title, '--label', label, ...also.flatMap((l) => ['--label', l.label]), '--body-file', file]);
     return created.status === 0 ? created.stdout.trim() || 'opened' : null;
   } finally {
     // The body is only needed for the call: do not leave it in the temporary folder.

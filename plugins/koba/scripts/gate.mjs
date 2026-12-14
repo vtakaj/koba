@@ -8,7 +8,7 @@
 // Exit codes   0: passes   1: conditions not met
 import { appendFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { DEFAULT_CONFIG, classifyRisk, matchesAny, readJson, tryGit } from './lib.mjs';
+import { DEFAULT_CONFIG, classifyRisk, matchesAny, readJson, trackedRecords, tryGit } from './lib.mjs';
 
 const dir = process.cwd();
 const head = process.env.KOBA_HEAD_REF || '';
@@ -66,6 +66,10 @@ const changed = mergeBase ? (tryGit(dir, ['diff', '--name-only', '-z', mergeBase
 if (!mergeBase) blockers.push(`cannot find the common ancestor with ${base}`);
 const touched = changed.filter((p) => matchesAny(p, config.protected_paths));
 if (touched.length > 0) blockers.push(`a work branch changed protected files: ${touched.join(', ')}`);
+
+// 5. A work branch puts no record into git: records are issues (ADR 0002)
+const records = trackedRecords(dir, base);
+if (records.length > 0) blockers.push(`a work branch commits records, which belong in issues: ${records.slice(0, 5).join(', ')}`);
 
 const risk = classifyRisk(changed.filter((p) => !p.startsWith('.koba/evidence/')), config);
 out(`Spec ${specId}, branch \`${head}\`, compared with \`${base}\`.`);

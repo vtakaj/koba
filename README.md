@@ -22,8 +22,8 @@ flowchart LR
   subgraph app["App repository"]
     run["Factory run<br/>implement, verify, evidence, gate"]
     main[("main")]
-    log["Records<br/>.koba/log"]
   end
+  log["Records<br/>issues labeled koba-record"]
   human -- "approves the spec" --> run
   run -- "evidence and PR" --> human
   human -- "merges the pull request" --> main
@@ -71,7 +71,7 @@ flowchart TD
 | Machine verification | `koba-verify` → `.koba/verify.sh` | `verify.log`, `result.json` (includes the risk classification) | Nothing |
 | Cross-check and evidence | The verifier | `report.md`, `verdict.json` | Nothing |
 | Merge gate | `koba-merge` | `merge.json`, and a pull request. The remote merges it once the required checks `koba / verify` and `koba / gate` pass | Only for items left waiting: look at the pull request, then merge it or reject |
-| Record | `/koba:record` | `.koba/log/*.md` | Write one whenever you step in |
+| Record | `/koba:record` | An issue labeled `koba-record` (during a run, a file in `.koba/log/` that git ignores, filed by `koba-run` when the run ends) | Write one whenever you step in |
 | Improving the foundation | `/koba:retro` | Proposed changes to koba | Approve |
 
 ### Preflight
@@ -103,11 +103,12 @@ The pull request's body is the evidence page. Its screenshots are shown 240 wide
 |---|---|
 | A spec is ready for approval | A pull request that sets `status: approved` |
 | A run finished | A pull request with the evidence page and the run's figures |
-| A run stopped before its pull request (the preflight included) | An issue labeled `koba-stopped`: the reasons, the stop record the run wrote, and how to go on. A second stop of the same spec adds a comment to the open issue |
+| A run stopped before its pull request (the preflight included) | An issue labeled `koba-stopped`: the reasons, the stop record the run wrote, and how to go on. When it carries a stop record it is labeled `koba-record` too: one stop, one issue. A second stop of the same spec adds a comment to the open issue |
+| A run, or an operator, wrote a record | An issue labeled `koba-record`, with the record as its body. A retro closes it with a comment: the koba version that adopted it, or why not |
 | The verifier noted points that did not block the merge | One issue per spec labeled `koba-follow-up`, opened with the pull request |
 | The factory merged a pull request by itself | The label `merged-by-koba` on the pull request |
 
-`KOBA_ISSUES=0` turns the issues off. A queue (`koba-run 007 008`) reports through the run of each spec. Nothing can be reported while the machine sleeps, or when the remote cannot be reached.
+`KOBA_ISSUES=0` turns the issues off; records then stay files in `.koba/log/` of the main checkout, and so does a record whose issue cannot be opened. A queue (`koba-run 007 008`) reports through the run of each spec. Nothing can be reported while the machine sleeps, or when the remote cannot be reached.
 
 ## The merge gate
 
@@ -119,10 +120,11 @@ The gate has two halves.
 2. Verification passes again in the current state
 3. The verifier passed it, and no change subject to verification was made after that
 4. What the branch changes does not name the local home path (it contains the user name, and the remote may be public)
-5. It contains no hard-to-undo change (`human_review_paths` in `.koba/config.json`)
-6. The spec leaves nothing for a human to look at (`human_check` in the spec's front matter is an empty list, read from the base branch)
+5. The branch commits no record (no file added or changed under `.koba/log/`): records are issues
+6. It contains no hard-to-undo change (`human_review_paths` in `.koba/config.json`)
+7. The spec leaves nothing for a human to look at (`human_check` in the spec's front matter is an empty list, read from the base branch)
 
-If 1 to 4 are not met, it stops. Otherwise it marks the spec `done` on the work branch, pushes the branch, and opens a pull request with the evidence page as its body. If 5 or 6 applies, or auto-merge is off, the pull request waits for a human. Otherwise `koba-merge` asks the remote to merge it automatically once the checks pass, and labels it `merged-by-koba`.
+If 1 to 5 are not met, it stops. Otherwise it marks the spec `done` on the work branch, pushes the branch, and opens a pull request with the evidence page as its body. If 6 or 7 applies, or auto-merge is off, the pull request waits for a human. Otherwise `koba-merge` asks the remote to merge it automatically once the checks pass, and labels it `merged-by-koba`.
 
 `human_check` is how the factory knows that a change shows something a test cannot judge: the look of a screen, a wording. The author of the spec lists those points; the owner approves the list with the spec. An empty list says "the machine checks are enough", and a spec without the field waits for a human.
 
@@ -131,7 +133,7 @@ If 1 to 4 are not met, it stops. Otherwise it marks the spec `done` on the work 
 **Remote: required checks on main.** Nothing reaches main except through a pull request whose checks pass.
 
 - `koba / verify` runs `.koba/verify.sh` on a clean runner
-- `koba / gate` checks, for a `koba/*` branch: the spec is approved on main (not just on the branch), the verifier passed it and nothing changed after, and the branch did not change the files that decide pass/fail. The rules are read from main
+- `koba / gate` checks, for a `koba/*` branch: the spec is approved on main (not just on the branch), the verifier passed it and nothing changed after, the branch did not change the files that decide pass/fail, and it commits no record. The rules are read from main
 
 A check that is too slow or too unreliable to block every pull request (an iOS simulator on a macOS runner, for example) can run after the merge instead: set `after-merge-runs-on` in the app's workflow, and `koba / after-merge` runs `.koba/verify.sh` again on that runner after each push to main, with `KOBA_STAGE=after-merge`. It is not a required check: it tells you that main broke, it does not prevent it.
 
@@ -145,7 +147,7 @@ koba-merge 001 --approve
 koba-merge 001 --reject "reason"
 ```
 
-`--approve` merges the pull request and cleans up locally; `--reject` closes it and reopens the spec on the branch. After merging a pull request on GitHub, `koba-sync` brings the local side up to date: it fast-forwards the local main and removes the worktrees and local `koba/*` branches whose work is merged. The next `koba-run` does the same before it starts. Both end by printing how many records are still `status: open`: nothing starts a retro by itself, so that line is the cue to run `/koba:retro`.
+`--approve` merges the pull request and cleans up locally; `--reject` closes it and reopens the spec on the branch. After merging a pull request on GitHub, `koba-sync` brings the local side up to date: it fast-forwards the local main and removes the worktrees and local `koba/*` branches whose work is merged. The next `koba-run` does the same before it starts. Both end by printing how many records are still open (open `koba-record` issues, plus record files not filed yet): nothing starts a retro by itself, so that line is the cue to run `/koba:retro`.
 
 ```bash
 koba-sync
@@ -170,6 +172,7 @@ Auto-merge (`auto_merge`) starts off. `would_auto` in `merge.json` keeps "would 
 | Approved specs, the verification settings, the permission settings | The pre-edit hook denies the edit |
 | `koba-verify` run inside the sandbox by mistake | The pre-command hook denies a Bash call that joins `koba-verify` to another command, a pipe, or a redirect |
 | The user name in a public repository | `koba-run` replaces the local home path in the run's evidence and in the issues it opens; `koba-merge` does not pass a branch whose changes name it |
+| The app's history, from koba's records | `.koba/log/` is ignored by git; `koba-merge` and `koba / gate` do not pass a work branch that commits a record |
 | Finishing while unverified | The pre-finish hook blocks it (up to 3 times) |
 | main | On the remote, a ruleset requires a pull request and the checks `koba / verify` and `koba / gate`, and blocks force-pushes and deletion. Locally, permission rules deny `git merge`, pushing to main, and force-pushing |
 | Outside the work folder | The sandbox. The way out (re-running without the sandbox) is closed |
@@ -189,6 +192,8 @@ Once only, place the templates at the top of the app's repository.
 ```bash
 ~/projects/koba/plugins/koba/bin/koba-init
 ```
+
+`koba-init` writes nothing into the app's `CLAUDE.md`: koba's working rules reach a session from the plugin, through a `SessionStart` hook, and the implementer and the verifier carry them in their definitions ([ADR 0002](docs/adr/0002-koba-things-stay-out-of-the-app-history.md)). It adds `.koba/run/` and `.koba/log/` to `.gitignore`. In an app set up by an earlier version, running it again takes out the `<!-- koba -->` section it once wrote into `CLAUDE.md`.
 
 After that, write the verification in `.koba/verify.sh`, the worktree setup in `.koba/setup.sh`, and the CI setup in `.koba/ci-setup.sh`, and review `human_review_paths` in `.koba/config.json`. `koba-init` also places `.github/workflows/koba.yml`, a few lines that call koba's gate at the version you installed.
 

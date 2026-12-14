@@ -4,6 +4,7 @@
 // - The current changes have the same content as when verification passed
 // - A record of why work stopped (.koba/log/) was written after the last change. A `kind: note` record does not
 //   count: it says the work went on, so it is no reason to finish without verification
+//   The record is found by the time it was written, not through git: .koba/log/ is ignored by git (ADR 0002)
 // - The same session has been blocked the maximum number of times (a safety valve against blocking forever)
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';

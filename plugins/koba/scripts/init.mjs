@@ -20,7 +20,6 @@ function walk(d) {
 
 for (const src of walk(templates)) {
   const rel = relative(templates, src);
-  if (rel === 'CLAUDE.fragment.md') continue;
   const dest = join(dir, rel);
   if (existsSync(dest)) {
     console.log(`kept:     ${rel}`);
@@ -32,19 +31,37 @@ for (const src of walk(templates)) {
   console.log(`created:  ${rel}`);
 }
 
+// koba's rules reach the agents from the plugin (a SessionStart hook and the agent definitions), not from the app's
+// CLAUDE.md (ADR 0002). Up to v0.10 this command appended them there, under the marker below: take that section out.
+// It runs from the marker to the next heading of level 1 or 2 after its own heading, or to the end of the file.
 const marker = '<!-- koba -->';
 const claudeMd = join(dir, 'CLAUDE.md');
-const current = existsSync(claudeMd) ? readFileSync(claudeMd, 'utf8') : '';
-if (!current.includes(marker)) {
-  appendFileSync(claudeMd, (current && !current.endsWith('\n\n') ? '\n' : '') + readFileSync(join(templates, 'CLAUDE.fragment.md'), 'utf8'));
-  console.log('appended: CLAUDE.md');
+if (existsSync(claudeMd)) {
+  const lines = readFileSync(claudeMd, 'utf8').split('\n');
+  const start = lines.findIndex((l) => l.trim() === marker);
+  if (start >= 0) {
+    let end = start + 1;
+    while (end < lines.length && lines[end].trim() === '') end++;
+    if (/^## Working with koba\b/.test(lines[end] ?? '')) end++;
+    while (end < lines.length && !/^#{1,2} /.test(lines[end])) end++;
+    const before = lines.slice(0, start).join('\n').replace(/\s+$/, '');
+    const after = lines.slice(end).join('\n').trim();
+    writeFileSync(claudeMd, [before, after].filter(Boolean).join('\n\n') + (before || after ? '\n' : ''));
+    console.log('removed:  the koba section of CLAUDE.md (koba\'s rules now come from the plugin)');
+  }
 }
 
+// .koba/run/ holds the hooks' state; .koba/log/ holds the records a run writes before they become issues.
 const gitignore = join(dir, '.gitignore');
-const ignored = existsSync(gitignore) ? readFileSync(gitignore, 'utf8') : '';
-if (!ignored.split('\n').includes('.koba/run/')) {
-  appendFileSync(gitignore, (ignored && !ignored.endsWith('\n') ? '\n' : '') + '.koba/run/\n');
-  console.log('appended: .gitignore');
+for (const entry of ['.koba/run/', '.koba/log/']) {
+  const ignored = existsSync(gitignore) ? readFileSync(gitignore, 'utf8') : '';
+  if (ignored.split('\n').includes(entry)) continue;
+  appendFileSync(gitignore, (ignored && !ignored.endsWith('\n') ? '\n' : '') + `${entry}\n`);
+  console.log(`appended: .gitignore (${entry})`);
+}
+const tracked = spawnSync('git', ['ls-files', '--', '.koba/log'], { cwd: dir, encoding: 'utf8' }).stdout?.trim();
+if (tracked) {
+  console.log('\nRecords are issues now (label koba-record), not files in git. .koba/log/ still has tracked files: file the open ones with /koba:record, then remove them from git (git rm -r --cached .koba/log) and commit.');
 }
 
 console.log('\nNext: write this project\'s verification (lint, types, tests, build, E2E) in .koba/verify.sh, the CI setup in .koba/ci-setup.sh, and review human_review_paths in .koba/config.json. Then run `koba-init --github` once the workflow is on the default branch.');

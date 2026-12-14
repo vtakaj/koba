@@ -1,6 +1,17 @@
 # Changelog
 
-Each entry names the record it came from (the ID in the app's `.koba/log/`).
+Each entry names the record it came from (its ID: an issue labeled `koba-record` in the app's repository, or before v0.11.0 a file in the app's `.koba/log/`).
+
+## v0.11.0 (2026-12-14)
+
+What belongs to koba stops producing changes in the app's git repository ([ADR 0002](docs/adr/0002-koba-things-stay-out-of-the-app-history.md)). Asked for by the owner; no record.
+
+- Records are issues labeled `koba-record` in the app's repository, not files in its git. In a run the agent still writes the record in `.koba/log/`, now ignored by git (the stop-gate finds it by its time, as before); `koba-run` files each one as an issue when the run ends, with the local home path replaced, and removes the file. A `kind: stopped` record goes into the `koba-stopped` issue, which is then labeled `koba-record` too: one stop, one issue, closed by the retro. A record whose issue cannot be opened (no remote, no `gh`, `KOBA_ISSUES=0`, an error) stays a file in `.koba/log/` of the main checkout, and `koba-sync` keeps one it finds in a finished worktree there. Tested with a stand-in for `gh`; not yet seen against GitHub
+- `/koba:record` outside a run opens the issue with `gh`, or keeps the file. The record template moved into the skill (`skills/record/template.md`), with a `title` field and no `status`. `/koba:retro` reads the open issues and closes each with a comment (the koba version that adopted it, or why not), instead of editing `status:`
+- The "open records" line of `koba-sync` and `koba-run` counts the open `koba-record` issues and the record files not filed yet. It says so when the issues cannot be read, and does not fail
+- koba's working rules left the app's `CLAUDE.md`: they are in `plugins/koba/rules.md`, given to sessions in a koba project by a new `SessionStart` hook, and the implementer and the verifier carry theirs in their definitions. `koba-init` no longer writes into `CLAUDE.md`; run again in an app set up by an earlier version, it removes the `<!-- koba -->` section. It also adds `.koba/log/` to `.gitignore`
+- New gate condition: `koba-merge` and `koba / gate` do not pass a work branch that adds or changes a file under `.koba/log/` (only `git add -f` can put one there now). Removing old records from git passes. This tightens the gate; it applies to an app once its workflow is pinned to v0.11.0
+- Not changed: `.koba/evidence/` stays in git, because the remote gate reads it from the branch
 
 ## v0.10.3 (2026-12-14)
 
