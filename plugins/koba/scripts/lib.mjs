@@ -706,8 +706,27 @@ function runLines(run) {
 }
 
 // The files of a spec's evidence that decisions are made from, and that the pull request and the retro read. They
-// stay in the tree for good; the rest of a merged spec's evidence is pruned (koba#26, design 0002).
-export const EVIDENCE_KEPT = ['report.md', 'verdict.json', 'result.json', 'merge.json', 'run.json', 'run.md'];
+// stay in the tree for good; the rest of a merged spec's evidence is pruned (koba#26, design 0002). baseline.txt is
+// at most BASELINE_TAIL lines plus a few summary lines, so keeping it does not make the evidence grow (koba#38).
+export const EVIDENCE_KEPT = ['report.md', 'verdict.json', 'result.json', 'merge.json', 'run.json', 'run.md', 'baseline.txt'];
+
+// The summary of the baseline verification kept as `.koba/evidence/<id>/baseline.txt`, so that the verifier can
+// compare a test count after the change with the count before it (koba#38, kotonoha#654). The test summary lines
+// (jest's `Tests:` and `Test Suites:`, vitest's `Test Files`) wherever they are in the output, then its last lines.
+export const BASELINE_TAIL = 20;
+export function baselineSummary(output, { base = '', sha = '', status = 0 } = {}) {
+  const lines = String(output || '').replace(/\x1b\[[0-9;]*m/g, '').trimEnd().split('\n');
+  const tail = lines.slice(-BASELINE_TAIL);
+  const counts = lines.slice(0, -BASELINE_TAIL).filter((l) => /^\s*(Tests|Test Suites|Test Files)\s*:?\s+\d/.test(l));
+  return [
+    `Baseline verification (.koba/verify.sh) on the untouched work branch, at ${base} ${sha}, exit code ${status}.`,
+    ...(counts.length ? ['', 'Test summary lines:', ...counts] : []),
+    '',
+    `Last ${tail.length} lines of the output:`,
+    ...tail,
+    '',
+  ].join('\n');
+}
 
 // The evidence files in HEAD's tree that can leave it: those of the specs that are `done` on the base branch, apart
 // from the files in EVIDENCE_KEPT and from the spec `except` (the spec of the branch). A folder with no spec of its

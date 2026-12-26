@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { closingLines, conflictsAnswer, missingRecordFields, specsMergedSince, githubRepoUrl, globToRegExp, openRecordsNotice, parseRecord, pullRequestBody, pullRequestSummary, markdownSection, decisionLeads, recordIssue, specHumanChecks, specIrreversible, specIssues, openFollowUpItems, stopIssue, verifyNotAlone, writesWithHeredoc } from '../plugins/koba/scripts/lib.mjs';
+import { baselineSummary, closingLines, conflictsAnswer, missingRecordFields, specsMergedSince, githubRepoUrl, globToRegExp, openRecordsNotice, parseRecord, pullRequestBody, pullRequestSummary, markdownSection, decisionLeads, recordIssue, specHumanChecks, specIrreversible, specIssues, openFollowUpItems, stopIssue, verifyNotAlone, writesWithHeredoc } from '../plugins/koba/scripts/lib.mjs';
 
 const scripts = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugins', 'koba', 'scripts');
 
@@ -486,6 +486,36 @@ test('run: the summary of an earlier run is gone before the agent starts, and th
   const second = node('run.mjs', dir, ['002'], { env });
   assert.match(second.stdout, /removed the summary of the earlier run \(run\.json, run\.md\)/);
   assert.equal(runMd(), 'fresh', 'the agent of the second run did not see the first run\'s summary');
+});
+
+test('run: the summary of the baseline verification is in the evidence, and the verifier can read it during the run (koba#38)', () => {
+  // A jest-like output whose summary line is followed by more than the kept tail.
+  const filler = Array.from({ length: 25 }, (_, i) => `echo "lint line ${i + 1}"`).join('\n');
+  const dir = makeProject({ verify: `echo "Test Suites: 3 passed, 3 total"\necho "Tests:       41 passed, 41 total"\n${filler}` });
+  const worktree = join(dirname(dir), `${basename(dir)}.koba`, '002');
+  const file = join(worktree, '.koba/evidence/002/baseline.txt');
+  const dry = node('run.mjs', dir, ['002', '--dry-run'], { env: { KOBA_OFFLINE: '1' } });
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.ok(!existsSync(file), 'a dry run leaves the worktree clean');
+  const bin = realpathSync(mkdtempSync(join(tmp, 'koba-claude-')));
+  // The stand-in reports the Tests line it finds in baseline.txt when it starts.
+  writeFileSync(join(bin, 'claude'), '#!/usr/bin/env bash\nl=$(grep "^Tests:" .koba/evidence/002/baseline.txt)\nprintf \'{"result":"%s"}\\n\' "$l"\n', { mode: 0o755 });
+  node('run.mjs', dir, ['002'], { env: { KOBA_OFFLINE: '1', PATH: `${bin}:${process.env.PATH}` } });
+  const show = (f) => gitIn(worktree)('show', `HEAD:.koba/evidence/002/${f}`);
+  assert.match(show('run.md'), /^Tests: +41 passed, 41 total/);
+  const kept = show('baseline.txt');
+  assert.match(kept, /on the untouched work branch, at main [0-9a-f]+, exit code 0/);
+  assert.match(kept, /lint line 25/);
+  assert.doesNotMatch(kept, /lint line 5\n/, 'only the tail of the output');
+});
+
+test('baselineSummary: the test summary lines are kept even when they are not in the tail (koba#38)', () => {
+  const out = ['\x1b[1mTests:\x1b[22m 7 passed, 7 total', ...Array.from({ length: 30 }, (_, i) => `line ${i}`)].join('\n');
+  const text = baselineSummary(out, { base: 'main', sha: 'abc1234', status: 0 });
+  assert.match(text, /Test summary lines:\nTests: 7 passed, 7 total\n/);
+  assert.match(text, /Last 20 lines of the output:\nline 10\n/);
+  assert.doesNotMatch(text, /line 9\n/);
+  assert.doesNotMatch(baselineSummary('Tests: 1 passed\nok'), /Test summary lines/, 'a summary line in the tail is not repeated');
 });
 
 test('run: approval is checked on the spec committed to main (uncommitted rewrites are not looked at)', () => {

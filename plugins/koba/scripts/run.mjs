@@ -25,7 +25,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PLUGIN_ROOT, RECORD_DESCRIPTION, RECORD_LABEL, askVerifier, conflictsAnswer, fileRecords, git, kobaVersion, loadConfig, localRecords, openIssue, openRecordIssues, openRecordsNotice, patchDependencyFiles, redactHome, specsMergedSince, stopIssue, syncWithRemote, tryGit, writeJson } from './lib.mjs';
+import { PLUGIN_ROOT, RECORD_DESCRIPTION, RECORD_LABEL, askVerifier, baselineSummary, conflictsAnswer, fileRecords, git, kobaVersion, loadConfig, localRecords, openIssue, openRecordIssues, openRecordsNotice, patchDependencyFiles, redactHome, specsMergedSince, stopIssue, syncWithRemote, tryGit, writeJson } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -243,9 +243,10 @@ if (existsSync(wtSpec)) {
 // base branch is broken, and no implementation could ever pass.
 const untouched = tryGit(worktree, ['rev-list', '--count', `${config.base_branch}..HEAD`]) === '0'
   && tryGit(worktree, ['status', '--porcelain']) === '';
+let baseline = null;
 if (untouched) {
   console.log('koba-run: preflight: running the baseline verification on the untouched branch…');
-  const base = spawnSync('bash', [join(worktree, '.koba', 'verify.sh')], { cwd: worktree, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  const base = baseline = spawnSync('bash', [join(worktree, '.koba', 'verify.sh')], { cwd: worktree, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   if (base.status !== 0) {
     const tail = `${base.stdout || ''}${base.stderr || ''}`.trim().split('\n').slice(-15).join('\n');
     preflight(`verification fails before any change (exit code ${base.status}). Fix the environment or ${config.base_branch} first.\n${tail}`);
@@ -254,6 +255,15 @@ if (untouched) {
 if (dryRun) {
   console.log('koba-run: --dry-run, so Claude Code is not started.');
   process.exit(0);
+}
+// Keep the summary of the baseline in the evidence: specs compare the test count after the change with the count on
+// the base branch, and the verifier had no record of it (koba#38, kotonoha#654). Not in a dry run, which leaves the
+// worktree clean; the file is committed with the rest of the run's evidence when the agent ends.
+if (baseline) {
+  const dir = join(worktree, '.koba', 'evidence', specId);
+  mkdirSync(dir, { recursive: true });
+  const text = baselineSummary(`${baseline.stdout || ''}${baseline.stderr || ''}`, { base: config.base_branch, sha: tryGit(worktree, ['rev-parse', '--short', 'HEAD']) ?? '', status: baseline.status });
+  writeFileSync(join(dir, 'baseline.txt'), redactHome(text, homedir()));
 }
 
 // A run takes tens of minutes with nobody at the keyboard, and a machine that goes to sleep stops it without an
