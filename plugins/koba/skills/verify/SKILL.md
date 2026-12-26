@@ -68,4 +68,5 @@ argument-hint: "[spec ID]"
 - The verdict is one of the three. Do not mark something "met" without evidence.
 - Write the table exactly as the verifier replied. Do not remove the verifier's findings on the judgment of whoever runs this skill.
 - If there are screenshots, always put them on the page.
-- Write paths relative to the repository, never the full path of the worktree: the page is committed and becomes the pull request's body, and `koba-merge` refuses a branch whose changes name the local home path.
+- Keep the headings of the format as they are. `koba-merge` copies the sections "Things for a human to check" and "Screenshots" into the pull request's body by their headings, and links the page for the rest. Write "Things for a human to check" so that it can be read alone, without the table above it.
+- Write paths relative to the repository, never the full path of the worktree: the page is committed, the pull request links it and copies its "Things for a human to check" and "Screenshots" into its body, and `koba-merge` refuses a branch whose changes name the local home path.

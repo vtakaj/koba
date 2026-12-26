@@ -95,14 +95,14 @@ A run takes tens of minutes with nobody at the keyboard. On macOS, `koba-run` ho
 
 `koba-verify` prints a line when it starts and writes `result.json` with `stage: "starting"`, then `stage: "finished"` with the result. A run that never started can be told from a long one.
 
-The pull request's body is the evidence page. Its screenshots are shown 240 wide, side by side, and point at the commit; the files in the repository keep their size. The body ends with a "Run" section: cost, turns, time, the permission denials with their commands, and how the pull request is merged (by the factory, or what it waits for).
+The pull request's body holds only what a human reads to decide the merge: what changes (the first paragraph of the spec's purpose, and a link to the spec), the points for a human to check (from the evidence page, which starts them with the spec's `human_check`), the decisions the spec leaves to the owner (one line each), what is hard to undo (the spec's `irreversible` and the paths that need approval), the screenshots, and a "Verification" section: the results, how the pull request is merged, cost, turns, time, the permission denials with their commands, and the number of follow-ups. The cross-check of each criterion, the files touched and the verifier's findings stay on the evidence page (`report.md`), which the body links at the pushed commit, with the other evidence files. Screenshots are shown 240 wide, side by side, and point at the commit; the files in the repository keep their size.
 
 **What reaches the owner, and where.**
 
 | What happened | Where it shows |
 |---|---|
 | A spec is ready for approval | A pull request that sets `status: approved` |
-| A run finished | A pull request with the evidence page and the run's figures |
+| A run finished | A pull request with the points to decide, the run's figures, and a link to the evidence page |
 | A run stopped before its pull request (the preflight included) | An issue labeled `koba-stopped`: the reasons, the stop record the run wrote, and how to go on. When it carries a stop record it is labeled `koba-record` too: one stop, one issue. A second stop of the same spec adds a comment to the open issue |
 | A run, or an operator, wrote a record | An issue labeled `koba-record`, with the record as its body. A retro closes it with a comment: the koba version that adopted it, or why not |
 | The verifier noted points that did not block the merge | One issue per spec labeled `koba-follow-up`, opened with the pull request |
@@ -124,7 +124,7 @@ The gate has two halves.
 6. It contains no hard-to-undo change (`human_review_paths` in `.koba/config.json`)
 7. The spec leaves nothing for a human to look at (`human_check` in the spec's front matter is an empty list, read from the base branch)
 
-If 1 to 5 are not met, it stops. Otherwise it marks the spec `done` on the work branch, pushes the branch, and opens a pull request with the evidence page as its body. If 6 or 7 applies, or auto-merge is off, the pull request waits for a human. Otherwise `koba-merge` asks the remote to merge it automatically once the checks pass, and labels it `merged-by-koba`.
+If 1 to 5 are not met, it stops. Otherwise it marks the spec `done` on the work branch, pushes the branch, and opens a pull request whose body holds the points to decide and links the evidence page. If 6 or 7 applies, or auto-merge is off, the pull request waits for a human. Otherwise `koba-merge` asks the remote to merge it automatically once the checks pass, and labels it `merged-by-koba`.
 
 `human_check` is how the factory knows that a change shows something a test cannot judge: the look of a screen, a wording. The author of the spec lists those points; the owner approves the list with the spec. An empty list says "the machine checks are enough", and a spec without the field waits for a human.
 

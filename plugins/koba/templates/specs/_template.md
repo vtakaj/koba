@@ -12,6 +12,10 @@ human_check: []          # what a human has to look at before the merge (the loo
 
 Who becomes able to do what. One or two sentences.
 
+## Decisions for a human
+
+- **The point in a few words**: the question or the choice made, and why. (If there are none, write "None")
+
 ## Scope
 
 - In scope:
@@ -23,6 +27,3 @@ Who becomes able to do what. One or two sentences.
 |---|---|---|
 | AC-1 |  |  |
 
-## Decisions for a human
-
-- (Write any open points as questions. If there are none, write "None")
