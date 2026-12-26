@@ -2,6 +2,10 @@
 
 Each entry names the record it came from (its ID: an issue labeled `koba-record` in the app's repository, or before v0.11.0 a file in the app's `.koba/log/`).
 
+## v0.16.1 (2026-12-26)
+
+- `koba-merge` reads the lists of a spec's front matter (`human_check`, `irreversible`, `issues`) when they are written over several lines: as a YAML block list (`- item` on a line of its own) or as a flow list whose `[` and `]` are on different lines (koba#22). Only the one-line form was read, and a spec with a block-list `human_check` was reported as "the spec does not say whether a human has to look"; kotonoha wrote every list on one line to avoid it. A field with no items, empty items or a list not closed before the next field is still read as not saying, so that nothing is merged unseen by mistake. With tests for both forms
+
 ## v0.16.0 (2026-12-26)
 
 - New command `koba-follow-ups`: prints a draft work item that gathers the open `koba-follow-up` issues of the app, their points not yet checked, issue by issue (oldest first), and the `issues: [...]` line for the spec; it names the issues whose points are all checked, which only need closing. Nothing gathered the follow-ups `koba-merge` opens, and the owner's operator wrote the same "test follow-ups" work item by hand at least five times in kotonoha (work items 016/017, 021, 024, 106, 114; koba#20, 12 open issues when it was filed). Closing needs nothing new: the spec's `issues` field already puts `Closes #N` in its pull request (v0.9.1). The command reads only. Run on kotonoha: 3 points in 2 issues (#489, #498). What confirms it: work items for follow-ups written without the command (0 is the target), and open follow-up issues older than the latest follow-ups spec
