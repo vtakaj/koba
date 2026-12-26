@@ -685,6 +685,39 @@ export function followUpIssue({ specId, title, items, pullRequestUrl, evidenceRe
   return { title: `spec ${specId}: follow-ups${title ? ` (${title})` : ''}`, body };
 }
 
+// The points of a follow-up issue not yet done: its unchecked items (`- [ ] …`). A point checked on the issue is done.
+export function openFollowUpItems(body) {
+  return String(body || '')
+    .split('\n')
+    .map((line) => /^\s*[-*] \[ \] (.+)$/.exec(line)?.[1].trim())
+    .filter(Boolean);
+}
+
+// A draft work item that gathers the open follow-up issues, as the owner's operator wrote by hand for kotonoha's
+// "test follow-ups" specs (koba#20). Their points, issue by issue, and the `issues` line for the spec: `koba-merge`
+// ends the spec's pull request with `Closes #N` for each, so merging it closes them (v0.9.1). An issue with no point
+// left is named apart: it only needs closing.
+export function followUpsWorkItem(issues) {
+  const open = issues.map((i) => ({ ...i, items: openFollowUpItems(i.body) }));
+  const withItems = open.filter((i) => i.items.length > 0);
+  const done = open.filter((i) => i.items.length === 0);
+  const specs = withItems.map((i) => /^spec (\S+):/.exec(i.title)?.[1]).filter(Boolean);
+  const lines = [
+    `# Work item NNN: Follow-ups${specs.length ? ` of spec${specs.length === 1 ? '' : 's'} ${specs.join(', ')}` : ''}`,
+    '',
+    '## Request',
+    '',
+    `The points of the follow-up issues ${withItems.map((i) => `#${i.number}`).join(', ')}, as posted on the issues. Each becomes a criterion, or is dropped with its reason posted on its issue before the spec is approved.`,
+    '',
+  ];
+  for (const i of withItems) {
+    lines.push(`### #${i.number} ${i.title}`, '', ...i.items.map((item) => `- ${item}`), '');
+  }
+  lines.push('## For the spec', '', `issues: [${withItems.map((i) => i.number).join(', ')}]`, '');
+  if (done.length) lines.push(`Every point is checked on ${done.map((i) => `#${i.number}`).join(', ')}: close ${done.length === 1 ? 'it' : 'them'} instead.`, '');
+  return { text: lines.join('\n'), items: withItems.reduce((n, i) => n + i.items.length, 0), issues: withItems.length, done: done.map((i) => i.number) };
+}
+
 // Opens an issue on the remote, or adds a comment to the open issue with the same title. Returns its address, or null
 // when it could not be done: reporting is never what fails a run. KOBA_ISSUES=0 turns it off.
 // `also` adds more labels ({ label, description }); the open issue is still found by `label` and its title.

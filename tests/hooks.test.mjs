@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { closingLines, githubRepoUrl, globToRegExp, openRecordsNotice, parseRecord, pullRequestBody, pullRequestSummary, markdownSection, decisionLeads, recordIssue, specHumanChecks, specIrreversible, specIssues, stopIssue, verifyNotAlone, writesWithHeredoc } from '../plugins/koba/scripts/lib.mjs';
+import { closingLines, githubRepoUrl, globToRegExp, openRecordsNotice, parseRecord, pullRequestBody, pullRequestSummary, markdownSection, decisionLeads, recordIssue, specHumanChecks, specIrreversible, specIssues, openFollowUpItems, stopIssue, verifyNotAlone, writesWithHeredoc } from '../plugins/koba/scripts/lib.mjs';
 
 const scripts = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugins', 'koba', 'scripts');
 
@@ -1281,4 +1281,32 @@ test('merge: the work branch also drops the bulky evidence of merged specs, unle
     assert.equal(/removed 2 evidence files of merged specs/.test(r.stdout), prune, r.stdout);
     assert.equal(git('log', '--format=%s', 'main..HEAD').includes('Prune the evidence of merged specs'), prune);
   }
+});
+
+test('follow-ups: a draft work item gathers the open points of the follow-up issues, with the issues the spec closes (koba#20)', () => {
+  assert.deepEqual(openFollowUpItems('Intro\n\n- [ ] one point\n- [x] done point\n  - [ ] nested point\n- plain line\n'), ['one point', 'nested point']);
+  const dir = makeProject();
+  const gh = fakeGh();
+  assert.equal(node('follow-ups.mjs', dir, [], { env: gh.env }).status, 0, 'nothing open is not a failure');
+  gh.setIssues([
+    { number: 12, title: 'spec 031: follow-ups (b)', body: 'The verifier passed spec 031.\n\n- [ ] `src/b.test.ts`: check the empty case\n- [x] fixed already\n' },
+    { number: 9, title: 'spec 030: follow-ups (a)', body: '- [ ] `src/a.test.ts`: compare the value\n- [ ] AC-2: record the exact command\n' },
+    { number: 14, title: 'spec 032: follow-ups (c)', body: '- [x] all done\n' },
+  ]);
+  const r = node('follow-ups.mjs', dir, [], { env: gh.env });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(gh.calls().some((c) => c.startsWith('issue list --state open --label koba-follow-up')), gh.calls().join('\n'));
+  assert.match(r.stdout, /^# Work item NNN: Follow-ups of specs 030, 031\n/);
+  assert.ok(r.stdout.indexOf('### #9 spec 030') < r.stdout.indexOf('### #12 spec 031'), 'oldest issue first');
+  assert.match(r.stdout, /- `src\/a\.test\.ts`: compare the value\n- AC-2: record the exact command\n/);
+  assert.doesNotMatch(r.stdout, /fixed already|#14 spec 032/);
+  assert.match(r.stdout, /^issues: \[9, 12\]$/m);
+  assert.match(r.stdout, /Every point is checked on #14: close it instead\./);
+  assert.match(r.stderr, /3 open points in 2 issues\. Every point is checked on #14: close it\./);
+  assert.equal(gitIn(dir)('status', '--porcelain').trim(), '', 'it writes nothing');
+  const broken = realpathSync(mkdtempSync(join(tmp, 'koba-gh-broken-')));
+  writeFileSync(join(broken, 'gh'), '#!/usr/bin/env bash\necho "not signed in" >&2\nexit 1\n', { mode: 0o755 });
+  const unread = node('follow-ups.mjs', dir, [], { env: { PATH: `${broken}:${process.env.PATH}` } });
+  assert.equal(unread.status, 1, 'when the issues cannot be read it says so');
+  assert.match(unread.stderr, /could not be read with gh\.\nnot signed in/);
 });

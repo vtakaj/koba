@@ -2,6 +2,11 @@
 
 Each entry names the record it came from (its ID: an issue labeled `koba-record` in the app's repository, or before v0.11.0 a file in the app's `.koba/log/`).
 
+## v0.16.0 (2026-12-26)
+
+- New command `koba-follow-ups`: prints a draft work item that gathers the open `koba-follow-up` issues of the app, their points not yet checked, issue by issue (oldest first), and the `issues: [...]` line for the spec; it names the issues whose points are all checked, which only need closing. Nothing gathered the follow-ups `koba-merge` opens, and the owner's operator wrote the same "test follow-ups" work item by hand at least five times in kotonoha (work items 016/017, 021, 024, 106, 114; koba#20, 12 open issues when it was filed). Closing needs nothing new: the spec's `issues` field already puts `Closes #N` in its pull request (v0.9.1). The command reads only. Run on kotonoha: 3 points in 2 issues (#489, #498). What confirms it: work items for follow-ups written without the command (0 is the target), and open follow-up issues older than the latest follow-ups spec
+- Not done from koba#20: telling which points touch files an open spec is changing, and a count of waiting follow-ups in `koba-sync` and `koba-run` (the issue's open question)
+
 ## v0.15.0 (2026-12-26)
 
 - Merging the base branch into a work branch after the verifier's check no longer fails the gate (koba#25, seen on kotonoha#416: five E2E files main had changed were reported as "changes after the verifier's check"). `koba-merge` and `koba / gate` count a file only when the work branch's own change to it, against the common ancestor with the base branch, differs from what it was at the check. A file only main changed, and a file both changed whose own lines the merge left alone, do not count; a conflict resolved by changing the branch's lines does, and so does any later change the branch makes. Verification runs again on the merged state as before. This loosens the gate: [ADR 0003](docs/adr/0003-merging-the-base-after-the-check.md). It applies to an app once its workflow is pinned to v0.15.0
