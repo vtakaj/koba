@@ -110,6 +110,8 @@ The pull request's body holds only what a human reads to decide the merge: what 
 
 `KOBA_ISSUES=0` turns the issues off; records then stay files in `.koba/log/` of the main checkout, and so does a record whose issue cannot be opened. A queue (`koba-run 007 008`) reports through the run of each spec. Nothing can be reported while the machine sleeps, or when the remote cannot be reached.
 
+**Gathering the follow-ups.** `koba-follow-ups` prints a draft work item with the points not yet checked on the open `koba-follow-up` issues, issue by issue, and the `issues: [...]` line for the spec. Send it to a file in `work-items/`, drop the points not worth doing (post the reason on their issue), and write the spec from it with `/koba:spec`. Merging the spec's pull request closes the issues (`Closes #N`, from the spec's `issues`). It reads only: it writes no file and changes no issue.
+
 ## The merge gate
 
 The gate has two halves.
