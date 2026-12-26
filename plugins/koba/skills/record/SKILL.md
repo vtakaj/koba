@@ -22,7 +22,7 @@ A `note` does not let you finish without verification: only the other three say 
 
 ## Steps
 
-1. Write the record as a file: copy [template.md](template.md) (`${CLAUDE_SKILL_DIR}/template.md`) to `.koba/log/YYYY-MM-DD-NN.md` in the repository you are working in (create the folder if needed; git ignores it). NN is the next number for that day: count the files in `.koba/log/` and, when `gh` works here, the `koba-record` issues of that day (`gh issue list --label koba-record --state all --search "record YYYY-MM-DD in:title"`).
+1. Write the record as a file: `.koba/log/YYYY-MM-DD-NN.md` in the repository you are working in (create the folder if needed; git ignores it), starting from the template below. Write it out with the Write tool; there is no template file to copy: in a run the plugin's folder cannot be read (koba#23). NN is the next number for that day: count the files in `.koba/log/` and, when `gh` works here, the `koba-record` issues of that day (`gh issue list --label koba-record --state all --search "record YYYY-MM-DD in:title"`).
 2. Fill in each field. `title` is one line that says what happened: it becomes the title of the issue. For `factory_version`, use `koba.rev` from the most recent `.koba/evidence/*/result.json`.
 3. Choose one `category`.
 
@@ -46,6 +46,26 @@ A `note` does not let you finish without verification: only the other three say 
 
      If `gh` is not available or the call fails, keep the file and say where it is: the next `koba-sync` or `koba-run` counts it, and it is filed the same way later.
    - A record file left in `.koba/log/` of the main checkout (a run could not open its issue) is filed the same way as outside a run.
+
+## Template
+
+```markdown
+---
+id: YYYY-MM-DD-NN
+title: One line that says what happened (the title of the issue)
+kind: stopped            # stopped / human_fix / escaped / note
+spec: NNN
+factory_version: v0.0.0
+where: implement         # spec / implement / verify / evidence / commit / other
+category: instructions   # instructions / verification / boundary / environment / app-specific
+---
+
+## What happened
+
+## What the human did
+
+## Proposal (how to change koba so it does not happen again)
+```
 
 ## Rules
 

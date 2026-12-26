@@ -329,10 +329,27 @@ export function localRecords(dir) {
   });
 }
 
+// The fields of the record template (skills/record/SKILL.md) that a record leaves out or empty. The template was a
+// file in the plugin's folder, which a run's session cannot read: the read is outside its working directory and is
+// denied with no one to ask (koba#23). It is in the skill now; this says when a record was written without it.
+const RECORD_FIELDS = ['id', 'title', 'kind', 'factory_version', 'where', 'category'];
+export function missingRecordFields(text) {
+  const head = /^---\n([\s\S]*?)\n---/.exec(String(text))?.[1] ?? '';
+  const missing = RECORD_FIELDS.filter((key) => !new RegExp(`^${key}:[ \\t]*[^\\s#]`, 'm').test(head));
+  if (!/^## What happened[ \t]*$/m.test(String(text))) missing.push('## What happened');
+  return missing;
+}
+// The record as it is posted: the record itself, with a line at the end when fields of the template are missing.
+function recordText(record) {
+  const missing = missingRecordFields(record.text);
+  return missing.length === 0 ? record.text
+    : `${record.text.trimEnd()}\n\n> koba: this record leaves out fields of the record template (${missing.join(', ')}). Fill them in when the retro reads it.\n`;
+}
+
 // The issue a record becomes: the record itself is the body.
 export function recordIssue(record) {
   const what = [record.kind, record.spec && `spec ${record.spec}`].filter(Boolean).join(', ');
-  return { title: `record ${record.id}: ${record.title || what || 'no title'}`, body: record.text };
+  return { title: `record ${record.id}: ${record.title || what || 'no title'}`, body: recordText(record) };
 }
 
 // Files each record as an issue on the remote and removes its file. A record whose issue cannot be opened (no remote,
@@ -341,7 +358,7 @@ export function recordIssue(record) {
 export function fileRecords(records, { dir, keepDir, home, online = true }) {
   const lines = [];
   for (const record of records) {
-    const url = online ? openIssue(dir, { ...recordIssue(record), body: redactHome(record.text, home), label: RECORD_LABEL, description: RECORD_DESCRIPTION }) : null;
+    const url = online ? openIssue(dir, { ...recordIssue(record), body: redactHome(recordText(record), home), label: RECORD_LABEL, description: RECORD_DESCRIPTION }) : null;
     if (url) {
       rmSync(record.file, { force: true });
       lines.push(`filed record ${record.id}: ${url}`);
@@ -731,7 +748,7 @@ export function stopIssue({ specId, branch, stage, reasons = [], records = [], r
     '',
   ];
   if (stage !== 'preflight') lines.push(`The work so far is on the branch \`${branch}\` (pushed when the remote took it) and in its worktree.`, '');
-  for (const record of records) lines.push(`## Record ${record.id}`, '', record.text.trim().slice(0, 6000), '');
+  for (const record of records) lines.push(`## Record ${record.id}`, '', recordText(record).trim().slice(0, 6000), '');
   if (runText.trim()) lines.push('## What the run reported', '', runText.trim().slice(0, 4000), '');
   lines.push('## To go on', '', `Fix what the reasons name, then run \`koba-run ${specId}\` again: it continues in the same worktree.`, '');
   // An issue that carries the stop record is that record too (label koba-record): a retro closes it, not the pull
