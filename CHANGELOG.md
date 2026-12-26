@@ -2,6 +2,11 @@
 
 Each entry names the record it came from (its ID: an issue labeled `koba-record` in the app's repository, or before v0.11.0 a file in the app's `.koba/log/`).
 
+## v0.17.0 (2026-12-26)
+
+- `koba-run` checks a spec against the specs merged after it was approved, before the agent starts (koba#21, seen on kotonoha#145, record 2026-12-16-01: spec 033 ran again after spec 034 was merged, no code could meet both, and only the verifier found it, after a whole run). The specs are those `done` on the base branch whose file changed after the last commit that changed the spec (its approval or an amendment). When there are any, the verifier reads them together in the worktree, which holds the base branch, and ends its reply with `Conflicts: none` or `Conflicts: found`. Anything but `none` (a conflict, no answer, a check that did not finish) stops the run in the preflight, with the findings in the `koba-stopped` issue; the owner amends the spec and approves it again, which also ends the check for it. A `none` only lets the run start: verification and the cross-check of the evidence still decide the merge. `--dry-run` names the specs and starts no agent. This also runs for the second and later specs of a queue, which were approved before the ones ahead of them were merged. With tests, against a stand-in for Claude Code; not yet seen in a run
+- `koba-spec-check` starts the verifier through the same function (`askVerifier` in `lib.mjs`); its behavior does not change
+
 ## v0.16.1 (2026-12-26)
 
 - `koba-merge` reads the lists of a spec's front matter (`human_check`, `irreversible`, `issues`) when they are written over several lines: as a YAML block list (`- item` on a line of its own) or as a flow list whose `[` and `]` are on different lines (koba#22). Only the one-line form was read, and a spec with a block-list `human_check` was reported as "the spec does not say whether a human has to look"; kotonoha wrote every list on one line to avoid it. A field with no items, empty items or a list not closed before the next field is still read as not saying, so that nothing is merged unseen by mistake. With tests for both forms

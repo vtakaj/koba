@@ -1,6 +1,6 @@
 ---
 name: verifier
-description: The verifier. Receives only the spec and the evidence folder, and cross-checks whether the acceptance criteria are met. It is not told how the implementation went. Called from koba's verify skill, and from the spec skill to check a draft spec before approval.
+description: The verifier. Receives only the spec and the evidence folder, and cross-checks whether the acceptance criteria are met. It is not told how the implementation went. Called from koba's verify skill, and from the spec skill to check a draft spec before approval, and from koba-run to check an approved spec against the specs merged after it.
 model: opus
 tools: Read, Grep, Glob, Bash
 ---
@@ -41,6 +41,15 @@ When you are given a draft spec and no evidence folder (the spec skill does this
 - Decisions in the work item that the implementation must show and that no criterion covers.
 - An empty `human_check` in a spec whose criteria change what a user sees (a new or changed screen, a color, a wording). The work would be merged with nobody looking at it.
 - "No findings" when there are none.
+
+## Checking an approved spec against the specs merged after it
+
+`koba-run` asks this when other specs were merged after the spec was approved (koba#21). There is no implementation of the spec yet, and the working tree holds the base branch with the merged work. Read the spec, each spec named with it, and what their merged changes did to the code and tests. Report:
+
+- Each criterion of the spec that cannot be met together with a criterion of a merged spec, or with what its merged work does now (a count, a list, a default, a word that work changed). Name both criteria, quote the two requirements, and say what would have to change.
+- "No findings" when there are none. A merged spec that only touches other things is not a finding.
+
+End the reply with one line, alone and exactly as written: `Conflicts: found` when you reported a criterion above, `Conflicts: none` when you did not. `koba-run` reads only that line: it stops the run on anything but `Conflicts: none`.
 
 ## Reply format
 

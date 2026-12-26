@@ -10,7 +10,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { PLUGIN_ROOT, loadConfig, tryGit } from './lib.mjs';
+import { askVerifier, loadConfig, tryGit } from './lib.mjs';
 
 function fail(message, code = 64) {
   console.error(`koba-spec-check: ${message}`);
@@ -37,18 +37,6 @@ if (rel.startsWith('..')) fail('the spec is outside this repository.');
 if (spawnSync('claude', ['--version'], { encoding: 'utf8' }).status !== 0) fail('the `claude` command is not on PATH.', 1);
 
 console.error(`koba-spec-check: the verifier is reading ${rel} …`);
-const run = spawnSync(
-  'claude',
-  ['-p', `Check this draft spec: ${rel}. There is no evidence folder.`, '--plugin-dir', PLUGIN_ROOT, '--agent', 'koba:verifier', '--permission-prompts', 'none', '--output-format', 'json'],
-  { cwd: top, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] },
-);
-let said = null;
-try {
-  said = JSON.parse(run.stdout);
-} catch {
-  // Not JSON: the run did not end the way a finished one does.
-}
-if (run.status !== 0 || !said || said.is_error || typeof said.result !== 'string' || !said.result.trim()) {
-  fail('the verifier did not finish. Nothing was checked.', 1);
-}
-console.log(said.result.trim());
+const said = askVerifier(top, `Check this draft spec: ${rel}. There is no evidence folder.`);
+if (said === null) fail('the verifier did not finish. Nothing was checked.', 1);
+console.log(said);

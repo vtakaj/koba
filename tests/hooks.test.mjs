@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { closingLines, githubRepoUrl, globToRegExp, openRecordsNotice, parseRecord, pullRequestBody, pullRequestSummary, markdownSection, decisionLeads, recordIssue, specHumanChecks, specIrreversible, specIssues, openFollowUpItems, stopIssue, verifyNotAlone, writesWithHeredoc } from '../plugins/koba/scripts/lib.mjs';
+import { closingLines, conflictsAnswer, specsMergedSince, githubRepoUrl, globToRegExp, openRecordsNotice, parseRecord, pullRequestBody, pullRequestSummary, markdownSection, decisionLeads, recordIssue, specHumanChecks, specIrreversible, specIssues, openFollowUpItems, stopIssue, verifyNotAlone, writesWithHeredoc } from '../plugins/koba/scripts/lib.mjs';
 
 const scripts = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugins', 'koba', 'scripts');
 
@@ -604,6 +604,7 @@ function fakeQueueTools({ humanMerges = true } = {}) {
   const bin = realpathSync(mkdtempSync(join(tmp, 'koba-queue-')));
   writeFileSync(join(bin, 'claude'), `#!/usr/bin/env bash
 [ "$1" = "--version" ] && exit 0
+case "$2" in "Check this approved spec"*) echo '{"result":"No findings.\\nConflicts: none"}'; exit 0 ;; esac
 id="\${2##* }"
 mkdir -p src ".koba/evidence/$id"
 echo "export const s$id = 1;" > "src/s$id.ts"
@@ -642,6 +643,7 @@ test('run: several specs run one after another, each after the pull request of t
   const r = node('run.mjs', dir, ['002', '003'], { env: fakeQueueTools() });
   assert.equal(r.status, 3, r.stdout + r.stderr);
   assert.match(r.stdout, /queue 1\/2: spec 002[\s\S]*spec 002 is merged[\s\S]*queue 2\/2: spec 003/);
+  assert.match(r.stdout, /queue 2\/2: spec 003[\s\S]*checking specs\/003-next\.md against the specs merged since its approval \(specs\/002-approved\.md\)[\s\S]*no conflict/, 'spec 003 was approved before 002 was merged (koba#21)');
   const second = join(dirname(dir), `${basename(dir)}.koba`, '003');
   assert.ok(existsSync(join(second, 'src/s002.ts')), 'the second spec was built on the merged work of the first');
   assert.ok(existsSync(join(second, 'src/s003.ts')));
@@ -1204,6 +1206,60 @@ test('run: a preflight failure is reported as an issue on a real run, and not on
   const issue = gh.calls().find((c) => c.startsWith('issue create --title spec 002 stopped'));
   assert.ok(issue, gh.calls().join('\n'));
   assert.match(gh.bodyOf(issue), /in the preflight, before anything was started[\s\S]*verification fails before any change[\s\S]*browser cannot start/);
+});
+
+// Spec 002 approved, then spec 003 merged (done) after it, and spec 004 approved but not built.
+function makeMergedAfterApproval() {
+  const dir = makeProject();
+  const git = gitIn(dir);
+  write(dir, 'specs/003-merged.md', '---\nid: 003\nstatus: approved\n---\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'spec 003 approved');
+  write(dir, 'specs/003-merged.md', '---\nid: 003\nstatus: done\n---\n');
+  write(dir, 'specs/004-open.md', '---\nid: 004\nstatus: approved\n---\n');
+  write(dir, 'src/chunks.ts', 'export const sets = 2;\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Merge spec 003');
+  return { dir, git };
+}
+
+test('spec: the specs merged after a spec was approved, and the verifier\'s answer about them (koba#21)', () => {
+  const { dir, git } = makeMergedAfterApproval();
+  assert.deepEqual(specsMergedSince(dir, 'main', '002-approved.md'), ['specs/003-merged.md'], 'done after the approval; not the open one, not itself');
+  assert.deepEqual(specsMergedSince(dir, 'main', '003-merged.md'), []);
+  write(dir, 'specs/002-approved.md', `${readFileSync(join(dir, 'specs/002-approved.md'), 'utf8')}\nAC-1 amended\n`);
+  git('commit', '-q', '-am', 'amend spec 002');
+  assert.deepEqual(specsMergedSince(dir, 'main', '002-approved.md'), [], 'an amended spec was approved again after the merge');
+  assert.equal(conflictsAnswer('AC-1 asks for 1 set; spec 003 adds a second.\n\nConflicts: found'), 'found');
+  assert.equal(conflictsAnswer('No findings.\n**Conflicts: none**'), 'none');
+  assert.equal(conflictsAnswer('Conflicts: none\nbut AC-2 cannot be met.'), null, 'only the last line counts');
+  assert.equal(conflictsAnswer(null), null);
+});
+
+test('run: a spec approved before other specs were merged is checked against them before anything is implemented (koba#21)', () => {
+  const { dir } = makeMergedAfterApproval();
+  const dry = node('run.mjs', dir, ['002', '--dry-run'], { env: { KOBA_OFFLINE: '1' } });
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /specs merged since spec 002 was approved: specs\/003-merged\.md/);
+
+  const found = fakeVerifier(`echo '{"result":"AC-1 asks for 1 set; AC-2 of spec 003 adds a second.\\n\\nConflicts: found"}'`);
+  const stopped = node('run.mjs', dir, ['002'], { env: { KOBA_OFFLINE: '1', ...found.env } });
+  assert.equal(stopped.status, 2, stopped.stdout + stopped.stderr);
+  assert.match(stopped.stderr, /preflight failed: specs\/002-approved\.md was checked against the specs merged since its approval \(specs\/003-merged\.md\), and its criteria conflict with them[\s\S]*AC-2 of spec 003 adds a second/);
+  const args = readFileSync(join(found.bin, 'args'), 'utf8');
+  assert.match(args, /^koba:verifier$/m);
+  assert.match(args, /Check this approved spec against the specs merged after its approval: specs\/002-approved\.md against specs\/003-merged\.md/);
+  assert.ok(!existsSync(join(dirname(dir), `${basename(dir)}.koba`, '002', '.koba/evidence/002/run.json')), 'the agent was not started');
+
+  for (const body of ['exit 1', `echo '{"result":"AC-1 looks fine."}'`]) {
+    const unsure = node('run.mjs', dir, ['002'], { env: { KOBA_OFFLINE: '1', ...fakeVerifier(body).env } });
+    assert.equal(unsure.status, 2, `${body}: ${unsure.stdout}${unsure.stderr}`);
+    assert.match(unsure.stderr, /the check did not finish|did not say whether they conflict/);
+  }
+
+  const none = node('run.mjs', dir, ['002'], { env: { KOBA_OFFLINE: '1', ...fakeVerifier(`echo '{"result":"No findings.\\nConflicts: none"}'`).env } });
+  assert.notEqual(none.status, 2, none.stdout + none.stderr);
+  assert.match(none.stdout, /no conflict with the specs merged since its approval/);
 });
 
 test('stop issue: says so when no reason was recorded', () => {
