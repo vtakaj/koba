@@ -410,6 +410,69 @@ test('run: a file the spec uses, fixed on main after a run stopped, is brought i
   assert.equal(readFileSync(join(worktree, 'work-items/002.patch'), 'utf8'), 'fixed patch\n');
 });
 
+test('run: the setup runs again with the dependency files of the spec\'s patch applied, which are then put back (koba#36)', () => {
+  const dir = makeProject();
+  const git = gitIn(dir);
+  // The setup writes down, each time it runs, the variable and the lock file it installs from.
+  write(dir, '.koba/setup.sh', 'mkdir -p "$KOBA_MAIN_DIR/.koba/run"; echo "deps=[${KOBA_DEPS_FROM_PATCH:-}] lock=$(cat package-lock.json)" >> "$KOBA_MAIN_DIR/.koba/run/setup-log.txt"\n');
+  write(dir, 'package.json', '{"deps":["a"]}\n');
+  write(dir, 'package-lock.json', '{"lock":"a"}\n');
+  write(dir, 'src/app.ts', 'export const a = 1;\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'app');
+  // The patch adds a dependency (package.json and the lock), a nested lock file that is new, and changes the code.
+  write(dir, 'package.json', '{"deps":["a","b"]}\n');
+  write(dir, 'package-lock.json', '{"lock":"a+b"}\n');
+  write(dir, 'src/app.ts', 'export const a = 2;\n');
+  write(dir, 'tools/yarn.lock', 'b@1\n');
+  git('add', '-N', 'tools/yarn.lock');
+  const patch = git('diff');
+  git('rm', '-q', '--cached', 'tools/yarn.lock');
+  rmSync(join(dir, 'tools'), { recursive: true });
+  git('checkout', '--', '.');
+  write(dir, 'work-items/002-add-b.patch', patch);
+  git('add', '-A');
+  git('commit', '-q', '-m', 'work item 002');
+  const log = join(dir, '.koba/run/setup-log.txt');
+  const r = node('run.mjs', dir, ['002', '--dry-run']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /work-items\/002-add-b\.patch changes package-lock\.json, package\.json, tools\/yarn\.lock: running the setup again/);
+  assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), [
+    'deps=[] lock={"lock":"a"}',
+    'deps=[package-lock.json package.json tools/yarn.lock] lock={"lock":"a+b"}',
+  ]);
+  const worktree = join(dirname(dir), `${basename(dir)}.koba`, '002');
+  assert.equal(gitIn(worktree)('status', '--porcelain', '--untracked-files=all'), '', 'the files are put back');
+  assert.doesNotThrow(() => gitIn(worktree)('apply', '--check', 'work-items/002-add-b.patch'), 'the implementer can apply the whole patch');
+  // Once the patch is in the worktree, the setup is not run again for it.
+  gitIn(worktree)('apply', 'work-items/002-add-b.patch');
+  gitIn(worktree)('add', '-A');
+  gitIn(worktree)('commit', '-q', '-m', 'apply the patch');
+  writeFileSync(log, '');
+  const again = node('run.mjs', dir, ['002', '--dry-run']);
+  assert.equal(again.status, 0, again.stdout + again.stderr);
+  assert.match(again.stdout, /already in the worktree: the setup is not run again/);
+  assert.equal(readFileSync(log, 'utf8').trim().split('\n').length, 1);
+});
+
+test('run: a patch that does not change a lock file does not run the setup again (koba#36)', () => {
+  const dir = makeProject();
+  const git = gitIn(dir);
+  write(dir, '.koba/setup.sh', 'mkdir -p "$KOBA_MAIN_DIR/.koba/run"; echo "deps=[${KOBA_DEPS_FROM_PATCH:-}]" >> "$KOBA_MAIN_DIR/.koba/run/setup-log.txt"\n');
+  write(dir, 'package.json', '{"name":"app"}\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'app');
+  write(dir, 'package.json', '{"name":"app","scripts":{}}\n');
+  const patch = git('diff');
+  git('checkout', '--', '.');
+  write(dir, 'work-items/002.patch', patch);
+  git('add', '-A');
+  git('commit', '-q', '-m', 'work item 002');
+  const r = node('run.mjs', dir, ['002', '--dry-run']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readFileSync(join(dir, '.koba/run/setup-log.txt'), 'utf8'), 'deps=[]\n');
+});
+
 test('run: the summary of an earlier run is gone before the agent starts, and the new run writes its own (kotonoha#483)', () => {
   const dir = makeProject();
   const bin = realpathSync(mkdtempSync(join(tmp, 'koba-claude-')));
