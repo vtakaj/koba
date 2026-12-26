@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { closingLines, conflictsAnswer, specsMergedSince, githubRepoUrl, globToRegExp, openRecordsNotice, parseRecord, pullRequestBody, pullRequestSummary, markdownSection, decisionLeads, recordIssue, specHumanChecks, specIrreversible, specIssues, openFollowUpItems, stopIssue, verifyNotAlone, writesWithHeredoc } from '../plugins/koba/scripts/lib.mjs';
+import { closingLines, conflictsAnswer, missingRecordFields, specsMergedSince, githubRepoUrl, globToRegExp, openRecordsNotice, parseRecord, pullRequestBody, pullRequestSummary, markdownSection, decisionLeads, recordIssue, specHumanChecks, specIrreversible, specIssues, openFollowUpItems, stopIssue, verifyNotAlone, writesWithHeredoc } from '../plugins/koba/scripts/lib.mjs';
 
 const scripts = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugins', 'koba', 'scripts');
 
@@ -713,7 +713,7 @@ test('sync: counts the open koba-record issues and the record files not filed ye
 });
 
 test('records: the title comes from the record, and the notice is empty when nothing is known', () => {
-  const titled = parseRecord('---\nid: 2026-01-01-01\ntitle: The simulator did not start   # one line\nkind: stopped            # stopped / note\nspec: 002\n---\n\n## What happened\n\nIt hung.\n');
+  const titled = parseRecord('---\nid: 2026-01-01-01\ntitle: The simulator did not start   # one line\nkind: stopped            # stopped / note\nspec: 002\nfactory_version: v0.17.1\nwhere: implement\ncategory: environment\n---\n\n## What happened\n\nIt hung.\n');
   assert.deepEqual([titled.id, titled.kind, titled.spec, titled.title], ['2026-01-01-01', 'stopped', '002', 'The simulator did not start']);
   assert.equal(recordIssue(titled).title, 'record 2026-01-01-01: The simulator did not start');
   assert.equal(recordIssue(titled).body, titled.text, 'the body is the record itself');
@@ -721,6 +721,19 @@ test('records: the title comes from the record, and the notice is empty when not
   assert.equal(recordIssue(untitled).title, 'record 2026-01-01-02: The fallback was taken.');
   assert.equal(openRecordsNotice({ issues: null, files: [] }), '');
   assert.equal(openRecordsNotice({ issues: [], files: [] }), '');
+});
+
+test('records: a record written without the template says which of its fields are missing (koba#23)', () => {
+  const skill = readFileSync(join(scripts, '..', 'skills', 'record', 'SKILL.md'), 'utf8');
+  const template = /## Template\n\n```markdown\n([\s\S]*?)```/.exec(skill)?.[1];
+  assert.ok(template, 'the template is in the skill itself: a run cannot read a file in the plugin\'s folder');
+  assert.ok(!existsSync(join(scripts, '..', 'skills', 'record', 'template.md')));
+  assert.ok(!skill.includes('template.md'), 'the skill names no template file');
+  assert.deepEqual(missingRecordFields(template), [], 'the template has every field the check asks for');
+  const bare = parseRecord('---\nid: 2026-01-01-03\nkind: stopped\ncategory:          # one of five\n---\n\nThe run hung.\n');
+  assert.deepEqual(missingRecordFields(bare.text), ['title', 'factory_version', 'where', 'category', '## What happened']);
+  assert.match(recordIssue(bare).body, /^---\nid: 2026-01-01-03[\s\S]*The run hung\.\n\n> koba: this record leaves out fields of the record template \(title, factory_version, where, category, ## What happened\)/);
+  assert.match(stopIssue({ specId: '002', stage: 'run', records: [bare] }).body, /## Record 2026-01-01-03[\s\S]*leaves out fields of the record template/);
 });
 
 test('run: refuses to start when the local main has commits that did not go through the remote', () => {
