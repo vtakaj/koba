@@ -39,6 +39,7 @@ When you are given a draft spec and no evidence folder (the spec skill does this
 - Concrete values in a criterion (words, counts, times) that do not agree with the example input it names or with the spec's changes.
 - Criteria that fix a figure the spec does not own and that other work on the base branch changes (the total number of tests in a summary line, a count of files). A pull request merged before the run makes it wrong. Name the criterion and say how to write it against the base branch, or as a count of what this spec adds.
 - Decisions in the work item that the implementation must show and that no criterion covers.
+- Criteria or changes that ask the run to reinstall the dependencies (`npm ci`, deleting `node_modules` and the like). The app's `.koba/setup.sh` installs them outside the sandbox, and `koba-run` runs it again with the dependency files of the work item's patch applied when the patch changes a lock file; a reinstall inside the sandbox can leave them broken, and the implementer stops on it (kotonoha#483, kotonoha#635). Name it and say to check the installed state as it is.
 - An empty `human_check` in a spec whose criteria change what a user sees (a new or changed screen, a color, a wording). The work would be merged with nobody looking at it.
 - "No findings" when there are none.
 

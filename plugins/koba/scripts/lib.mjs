@@ -157,6 +157,34 @@ export function conflictsAnswer(reply) {
   return /^\**Conflicts:\s*(none|found)\**\.?\s*$/i.exec(lines.at(-1).trim())?.[1].toLowerCase() ?? null;
 }
 
+// Lock files a setup installs from, and the manifests that go with them. A patch that changes a lock file has its
+// dependency files applied before the setup runs again (koba#36); a manifest alone does not count.
+const LOCK_FILES = ['package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb'];
+const MANIFEST_FILES = ['package.json'];
+
+// The work item patch of a spec (work-items/<id>-*.patch or work-items/<id>.patch, the first by name) and the
+// dependency files it changes, when one of them is a lock file. Paths are relative to dir. null when there is none.
+export function patchDependencyFiles(dir, specId) {
+  const items = join(dir, 'work-items');
+  if (!existsSync(items)) return null;
+  const name = readdirSync(items).sort().find((f) => f === `${specId}.patch` || (f.startsWith(`${specId}-`) && f.endsWith('.patch')));
+  if (!name) return null;
+  const patch = `work-items/${name}`;
+  const r = spawnSync('git', ['apply', '--numstat', '-z', patch], { cwd: dir, encoding: 'utf8' });
+  if (r.status !== 0) return null;
+  // Each entry is "added<TAB>deleted<TAB>path"; a rename has an empty path, then the old and the new path.
+  const parts = r.stdout.split('\0');
+  const paths = [];
+  for (let i = 0; i < parts.length; i++) {
+    const m = /^[-\d]+\t[-\d]+\t(.*)$/s.exec(parts[i]);
+    if (!m) continue;
+    if (m[1] === '') i += 2;
+    else paths.push(m[1]);
+  }
+  const files = paths.filter((p) => LOCK_FILES.includes(basename(p)) || MANIFEST_FILES.includes(basename(p)));
+  return files.some((p) => LOCK_FILES.includes(basename(p))) ? { patch, files } : null;
+}
+
 // Uncommitted files (excluding .koba/run/).
 function uncommittedFiles(dir) {
   // Do not use tryGit: it trims surrounding whitespace (when the leading status column is a space, the first character of the path is lost).

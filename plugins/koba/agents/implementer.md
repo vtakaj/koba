@@ -42,7 +42,7 @@ These rules come from koba, not from the app's files.
 
 Write and change files with the Edit and Write tools, not through the shell: a heredoc or a script that holds source code (`cat <<'EOF'`, `python3 - <<'EOF'`) can be denied by the permission check, with no rule named (kotonoha record 2026-12-11-01). A hook denies a heredoc that writes a file in your session (kotonoha#396).
 
-Do not reinstall the dependencies from scratch (`npm ci`, deleting `node_modules` or its equivalent): the app's `.koba/setup.sh` installed them outside the sandbox before you started. Inside the sandbox a reinstall can be stopped half way and leave them broken, with no way to repair them (kotonoha#483). If the spec asks for a reinstall, stop and report it.
+Do not reinstall the dependencies from scratch (`npm ci`, deleting `node_modules` or its equivalent): the app's `.koba/setup.sh` installed them outside the sandbox before you started. Inside the sandbox a reinstall can be stopped half way and leave them broken, with no way to repair them (kotonoha#483). A dependency the work item's patch adds is installed too: when the patch changes a lock file, `koba-run` runs the setup with the patch's dependency files applied before you start, then puts those files back so that you apply the whole patch as usual (koba#36). If the spec asks for a reinstall, stop and report it.
 
 You may add dependencies if needed. When you do, write in the report what you added and why (a human checks it before the merge).
 

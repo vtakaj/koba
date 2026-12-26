@@ -2,6 +2,11 @@
 
 Each entry names the record it came from (its ID: an issue labeled `koba-record` in the app's repository, or before v0.11.0 a file in the app's `.koba/log/`).
 
+## v0.18.0 (2026-12-26)
+
+- A dependency the spec's work item patch adds is installed before the agent starts (koba#36, seen on kotonoha#635: spec 149's patch added `expo-haptics`, `.koba/setup.sh` had installed from main's lock, the spec asked for `npm ci`, and the implementer, which may not reinstall in its sandbox (kotonoha#483), stopped). After the setup, when `work-items/<id>-*.patch` (or `<id>.patch`) changes a lock file (`package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`, `bun.lock`, `bun.lockb`), `koba-run` applies only its lock files and `package.json` files with `git apply --include`, runs the setup again with their paths in `KOBA_DEPS_FROM_PATCH` (space-separated), and puts them back, so the implementer applies the whole patch cleanly. A setup that skips the install when the dependencies look installed has to install from the lock file when the variable is set (the template says so). Not run again when those files do not apply to the worktree or are already in it. `--dry-run` does it too. With tests; not yet seen in a run
+- The spec skill, the implementer and the verifier's draft check (`koba-spec-check`) say a spec must not ask for `npm ci` for a dependency its patch adds: `koba-run` installs it
+
 ## v0.17.1 (2026-12-26)
 
 - The record template is in `/koba:record` itself; `skills/record/template.md` is gone (koba#23, reported unconfirmed). Checked: the skill gave the agent the template's absolute path (`${CLAUDE_SKILL_DIR}` is filled in when the Skill tool loads it, in the implementer too, which has the Skill tool), but in a session started the way `koba-run` starts one (`--permission-mode acceptEdits --permission-prompts none`, run in the app), a Read of that path was denied: the plugin's folder is outside the session's working directories, and reading there needs an approval nobody is there to give (Claude Code's permissions page). Seen in two `claude -p` sessions, with and without loading the skill first; not seen in a real run

@@ -25,7 +25,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PLUGIN_ROOT, RECORD_DESCRIPTION, RECORD_LABEL, askVerifier, conflictsAnswer, fileRecords, git, kobaVersion, loadConfig, localRecords, openIssue, openRecordIssues, openRecordsNotice, redactHome, specsMergedSince, stopIssue, syncWithRemote, tryGit, writeJson } from './lib.mjs';
+import { PLUGIN_ROOT, RECORD_DESCRIPTION, RECORD_LABEL, askVerifier, conflictsAnswer, fileRecords, git, kobaVersion, loadConfig, localRecords, openIssue, openRecordIssues, openRecordsNotice, patchDependencyFiles, redactHome, specsMergedSince, stopIssue, syncWithRemote, tryGit, writeJson } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -203,9 +203,30 @@ if (mergedSince.length) {
 }
 
 const setup = join(worktree, '.koba', 'setup.sh');
+const runSetup = (extra = {}) => spawnSync('bash', [setup], { cwd: worktree, stdio: 'inherit', env: { ...process.env, KOBA_MAIN_DIR: top, ...extra } }).status;
 if (existsSync(setup)) {
-  const r = spawnSync('bash', [setup], { cwd: worktree, stdio: 'inherit', env: { ...process.env, KOBA_MAIN_DIR: top } });
-  if (r.status !== 0) fail('.koba/setup.sh failed.');
+  if (runSetup() !== 0) fail('.koba/setup.sh failed.');
+  // A spec whose patch adds a dependency: the setup above installed from the base branch's lock file, and the
+  // implementer may not reinstall inside its sandbox (kotonoha#483), so it stopped (kotonoha#635). Apply only the
+  // patch's dependency files, run the setup again with their paths in KOBA_DEPS_FROM_PATCH, and put them back, so
+  // that the implementer still applies the whole patch cleanly (koba#36).
+  const deps = patchDependencyFiles(worktree, specId);
+  if (deps) {
+    const { patch, files } = deps;
+    const include = files.flatMap((f) => ['--include', f]);
+    if (spawnSync('git', ['apply', '--check', ...include, patch], { cwd: worktree }).status !== 0) {
+      const applied = spawnSync('git', ['apply', '--check', '--reverse', ...include, patch], { cwd: worktree }).status === 0;
+      console.log(`koba-run: ${patch} changes ${files.join(', ')}, ${applied ? 'already in the worktree' : 'which does not apply to the worktree'}: the setup is not run again for it.`);
+    } else {
+      console.log(`koba-run: ${patch} changes ${files.join(', ')}: running the setup again with them applied.`);
+      git(worktree, ['apply', ...include, patch]);
+      const status = runSetup({ KOBA_DEPS_FROM_PATCH: files.join(' ') });
+      const tracked = files.filter((f) => tryGit(worktree, ['cat-file', '-e', `HEAD:${f}`]) !== null);
+      if (tracked.length) git(worktree, ['checkout', 'HEAD', '--', ...tracked]);
+      for (const f of files.filter((f) => !tracked.includes(f))) rmSync(join(worktree, f), { force: true });
+      if (status !== 0) fail(`.koba/setup.sh failed with the dependency files of ${patch} applied.`);
+    }
+  }
 }
 // A branch that reached the gate marks its spec done. If it comes back here, it was not merged: reopen it.
 const wtSpec = join(worktree, 'specs', specFile);
