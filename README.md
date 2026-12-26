@@ -87,7 +87,7 @@ Before it starts Claude Code, `koba-run` checks that the run can reach the merge
 
 **Several specs in a row.** `koba-run 007 008 009` runs the specs one after another. All of them must be approved on the base branch before it starts; otherwise nothing is started. After each run it waits until that spec's pull request is merged on the remote, so the next spec builds on it. The merge is still the human's approval (or the remote's auto-merge, where `auto_merge` is on): the queue merges nothing itself. It stops, and names the specs it did not run, when a run does not reach a pull request, when a pull request is closed, or when no merge arrives within 12 hours (`KOBA_QUEUE_WAIT_MS`; it asks every minute, `KOBA_QUEUE_POLL_MS`). Two specs never run at the same time.
 
-When a work branch already exists and its spec differs from the one on the base branch (the spec was amended after a run stopped), `koba-run` merges the base branch into the work branch before it starts, so that the agent and the merge gate read the same text. It stops in the preflight if the worktree has uncommitted changes or the merge does not apply.
+When a work branch already exists and the base branch has moved on since (the spec, or a file it uses, was fixed after a run stopped), `koba-run` merges the base branch into the work branch before it starts, so that the agent reads what was fixed and the merge gate reads the same spec. It stops in the preflight if the worktree has uncommitted changes (left by the run that stopped) or the merge does not apply. It also takes the summary of the earlier run (`run.json`, `run.md`) out of the branch before the agent starts; the new run writes its own.
 
 The merge gate, the push, and the PR run in `koba-run` itself, not in the agent. They need a browser, the keychain, and SSH keys, which the agent's sandbox does not have. In a folder whose trust dialog has not been accepted, Claude Code ignores the `permissions.allow` rules in the repository's `.claude/settings.json`, so `koba-run` passes the one permission the agent needs (`koba-verify`) on the command line.
 
@@ -178,6 +178,7 @@ koba-prune
 |---|---|
 | Approved specs, the verification settings, the permission settings | The pre-edit hook denies the edit |
 | `koba-verify` run inside the sandbox by mistake | The pre-command hook denies a Bash call that joins `koba-verify` to another command, a pipe, or a redirect |
+| Files the implementer writes through the shell | The pre-command hook denies, in the implementer's session, a heredoc fed to a script interpreter or sent to a file |
 | The user name in a public repository | `koba-run` replaces the local home path in the run's evidence and in the issues it opens; `koba-merge` does not pass a branch whose changes name it |
 | The app's history, from koba's records | `.koba/log/` is ignored by git; `koba-merge` and `koba / gate` do not pass a work branch that commits a record |
 | Finishing while unverified | The pre-finish hook blocks it (up to 3 times) |

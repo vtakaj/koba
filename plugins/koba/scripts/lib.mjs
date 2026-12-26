@@ -363,6 +363,22 @@ export function verifyNotAlone(command) {
   return parts.length > 1 || /[<>&]/.test(text) || !runsVerify(text);
 }
 
+// A Bash call that writes a file from a heredoc: the heredoc feeds a script interpreter (`python3 - <<'EOF'`), or its
+// output goes to a file (`cat > src/a.ts <<'EOF'`, `cat <<EOF >> f`, `tee f <<EOF`). The implementer is told to write
+// files with the Edit and Write tools only (kotonoha record 2026-12-11-01), and changed a test with a Python heredoc
+// anyway (kotonoha#396). Only the lines that open a heredoc are read: the body may hold `>` of its own. A heredoc given
+// to a command as its input (`git commit -F - <<'EOF'`, `gh pr create --body "$(cat <<'EOF'`) writes no file.
+export function writesWithHeredoc(command) {
+  const opens = /<<-?\s*["']?[A-Za-z_]\w*["']?/;
+  return String(command || '')
+    .split('\n')
+    .filter((line) => opens.test(line.replace(/<<</g, '')))
+    .some((line) =>
+      /(?:^|[;&|(]\s*|\b(?:then|do|exec)\s+)(?:\w+=\S*\s+)*(?:\S*\/)?(?:python[\d.]*|node|ruby|perl|bash|sh|zsh|deno|bun)(?=\s|$)/.test(line.trim())
+      || /(?:^|[^\d&<>])>>?\s*(?!&|\/dev\/)[^\s&|;]/.test(line)
+      || /(?:^|[;&|(]\s*)tee\s/.test(line.trim()));
+}
+
 // What the spec leaves for a human to look at before the merge (`human_check` in its front matter): the look of a
 // screen, wording, anything no test can pass or fail. An empty list means the machine checks are enough, and the owner
 // agreed to that by approving the spec. null means the spec does not say, which is read as "a human looks".
