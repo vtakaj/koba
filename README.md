@@ -81,7 +81,7 @@ Before it starts Claude Code, `koba-run` checks that the run can reach the merge
 - git can decide the commit identity
 - `.koba/verify.sh` exists, and the `claude` command is on PATH
 - The remote `origin`, if there is one, can be reached (`KOBA_OFFLINE=1` skips this and the push)
-- On an untouched work branch, `.koba/verify.sh` already passes
+- On an untouched work branch, `.koba/verify.sh` already passes. Its summary (the test summary lines such as jest's `Tests:`, and the last 20 lines of the output) is kept as `.koba/evidence/NNN/baseline.txt`, so that the verifier can compare a test count with the count before the change. A dry run does not write it
 
 `koba-run NNN --dry-run` runs only the preflight and the setup.
 
@@ -171,7 +171,7 @@ koba-spec-check 015
 
 Auto-merge (`auto_merge`) starts off. `would_auto` in `merge.json` keeps "would it have passed if it had been on", so compare it with the number of items a human rejected to decide when to turn it on. Turning it on is a change to `.koba/config.json`, which only a human makes.
 
-**The size of the evidence** ([design 0002](docs/design/0002-evidence-size.md)). The evidence of a spec stays in git, because the remote gate reads it from the branch. Once a spec is `done` on the base branch, only the files decisions are made from stay in the tree: `report.md`, `verdict.json`, `result.json`, `merge.json`, `run.json`, `run.md`. The rest (screenshots, test outputs) is removed by `koba-merge` on the next work branch, in a commit of its own (`Prune the evidence of merged specs`); `prune_evidence: false` in `.koba/config.json` turns this off. The history keeps the files, so an old pull request still shows its screenshots, and a full clone does not get smaller. For the evidence an app gathered before, run `koba-prune` on a branch of its own and open a pull request (`--dry-run` lists the files):
+**The size of the evidence** ([design 0002](docs/design/0002-evidence-size.md)). The evidence of a spec stays in git, because the remote gate reads it from the branch. Once a spec is `done` on the base branch, only the files decisions are made from stay in the tree: `report.md`, `verdict.json`, `result.json`, `merge.json`, `run.json`, `run.md`, `baseline.txt`. The rest (screenshots, test outputs) is removed by `koba-merge` on the next work branch, in a commit of its own (`Prune the evidence of merged specs`); `prune_evidence: false` in `.koba/config.json` turns this off. The history keeps the files, so an old pull request still shows its screenshots, and a full clone does not get smaller. For the evidence an app gathered before, run `koba-prune` on a branch of its own and open a pull request (`--dry-run` lists the files):
 
 ```bash
 git switch -c chore/prune-evidence origin/main

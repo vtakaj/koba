@@ -81,7 +81,7 @@ flowchart TD
 - git がコミットの名義を決められる
 - `.koba/verify.sh` があり、`claude` コマンドが PATH にある
 - リモート `origin` があれば、届く（`KOBA_OFFLINE=1` で、この確認と push を省く）
-- 手を付けていない作業ブランチで、`.koba/verify.sh` がすでに合格する
+- 手を付けていない作業ブランチで、`.koba/verify.sh` がすでに合格する。その出力の要約（jest の `Tests:` のようなテストの集計行と、出力の最後の20行）を `.koba/evidence/NNN/baseline.txt` に残す。検証役が、変更後のテスト件数を変更前の件数と比べられるようにするためである。dry run では書かない
 
 `koba-run NNN --dry-run` は、事前点検と準備だけを行う。
 
@@ -171,7 +171,7 @@ koba-spec-check 015
 
 自動マージ（`auto_merge`）は最初は切ってある。`merge.json` の `would_auto` に「入れていたら通っていたか」が残るので、人が差し戻した件数と比べて、入れる時期を決める。入れるには `.koba/config.json` を変える。この変更は人だけが行う。
 
-**証拠の大きさ**（[設計 0002](docs/design/0002-evidence-size.md)）。仕様の証拠は git に残す。リモートの関門がブランチから読むためである。仕様がベースブランチで `done` になったら、木に残すのは判断に使うファイルだけにする。`report.md`、`verdict.json`、`result.json`、`merge.json`、`run.json`、`run.md` である。それ以外（スクリーンショット、テストの出力）は、次の作業ブランチで `koba-merge` が専用のコミット（`Prune the evidence of merged specs`）で消す。`.koba/config.json` で `prune_evidence: false` にすると消さない。履歴にはファイルが残るので、古い PR のスクリーンショットは見え続ける。その代わり、clone の大きさは減らない。すでに溜まった証拠は、専用のブランチで `koba-prune` を実行し、PR を作って消す（`--dry-run` で対象のファイルを表示する）。
+**証拠の大きさ**（[設計 0002](docs/design/0002-evidence-size.md)）。仕様の証拠は git に残す。リモートの関門がブランチから読むためである。仕様がベースブランチで `done` になったら、木に残すのは判断に使うファイルだけにする。`report.md`、`verdict.json`、`result.json`、`merge.json`、`run.json`、`run.md`、`baseline.txt` である。それ以外（スクリーンショット、テストの出力）は、次の作業ブランチで `koba-merge` が専用のコミット（`Prune the evidence of merged specs`）で消す。`.koba/config.json` で `prune_evidence: false` にすると消さない。履歴にはファイルが残るので、古い PR のスクリーンショットは見え続ける。その代わり、clone の大きさは減らない。すでに溜まった証拠は、専用のブランチで `koba-prune` を実行し、PR を作って消す（`--dry-run` で対象のファイルを表示する）。
 
 ```bash
 git switch -c chore/prune-evidence origin/main
