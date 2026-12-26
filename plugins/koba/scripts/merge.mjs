@@ -17,7 +17,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { trackedRecords, branchChanges, classifyRisk, followUpIssue, git, githubRepoUrl, homeForms, kobaVersion, loadConfig, megabytes, pruneEvidence, matchesAny, openIssue, pendingChanges, pullRequestBody, pullRequestSummary, readJson, specHumanChecks, specIssues, closingLines, tryGit, writeJson } from './lib.mjs';
+import { trackedRecords, branchChanges, classifyRisk, followUpIssue, git, githubRepoUrl, homeForms, kobaVersion, loadConfig, megabytes, pruneEvidence, changedAfterVerdict, openIssue, pendingChanges, pullRequestBody, pullRequestSummary, readJson, specHumanChecks, specIssues, closingLines, tryGit, writeJson } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = process.cwd();
@@ -130,12 +130,16 @@ if (!verdict) {
 } else if (verdict.verdict !== 'pass') {
   blockers.push('the verifier rejected it');
 } else {
-  const after = tryGit(dir, ['diff', '--name-only', '-z', verdict.head, 'HEAD']);
-  if (after === null) {
+  // What a merge of the base branch brought in is not a change after the check (koba#25).
+  // The work branch may have merged the base branch from the remote, ahead of the local one: then compare with that.
+  const remoteBase = `refs/remotes/origin/${config.base_branch}`;
+  const remoteAhead = tryGit(dir, ['rev-parse', '-q', '--verify', remoteBase]) !== null && tryGit(dir, ['merge-base', '--is-ancestor', config.base_branch, remoteBase]) !== null;
+  const base = remoteAhead ? remoteBase : config.base_branch;
+  const changed = changedAfterVerdict(dir, base, verdict.head, config.verify_exempt);
+  if (changed === null) {
     blockers.push('the commit the verifier checked is not on this branch');
-  } else {
-    const changed = after.split('\0').filter(Boolean).filter((p) => !matchesAny(p, config.verify_exempt));
-    if (changed.length > 0) blockers.push(`changes after the verifier's check: ${changed.slice(0, 5).join(', ')}`);
+  } else if (changed.length > 0) {
+    blockers.push(`changes after the verifier's check: ${changed.slice(0, 5).join(', ')}`);
   }
 }
 

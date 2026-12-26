@@ -73,6 +73,31 @@ export function matchesAny(path, globs = []) {
   return globs.some((g) => globToRegExp(g).test(path));
 }
 
+// The files the work branch changed after the verifier's check (`verified`, the commit in verdict.json), outside the
+// exempt paths; null when that commit is not here. A file counts when the work branch's own change to it, compared with
+// the base branch, is not what it was at the check: its change against the common ancestor with the base, at the check
+// and now, differs (by `git patch-id` of a diff with no context lines). So the files a merge of the base branch brings
+// in, untouched by the work branch, do not count, nor does a file both changed whose own lines the merge left as they
+// were. A merge that changed the work branch's own lines (a conflict resolved by hand) counts. Until v0.15.0 every file
+// that differed from the checked commit counted, and merging main after the check failed the gate (koba#25,
+// kotonoha#416). Verification itself runs again on the merged state (koba-merge, and `koba / verify`). ADR 0003.
+export function changedAfterVerdict(dir, base, verified, exempt = []) {
+  const after = tryGit(dir, ['diff', '--name-only', '--no-renames', '-z', verified, 'HEAD']);
+  if (after === null) return null;
+  const then = tryGit(dir, ['merge-base', base, verified]);
+  const now = tryGit(dir, ['merge-base', base, 'HEAD']);
+  const own = (from, to, path) => {
+    const diff = spawnSync('git', ['diff', '-U0', '--no-color', '--no-renames', '--no-ext-diff', from, to, '--', path], { cwd: dir, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).stdout || '';
+    if (!diff) return '';
+    return (spawnSync('git', ['patch-id', '--stable'], { cwd: dir, input: diff, encoding: 'utf8' }).stdout || '').split(' ')[0] || diff;
+  };
+  return after
+    .split('\0')
+    .filter(Boolean)
+    .filter((p) => !matchesAny(p, exempt))
+    .filter((p) => !then || !now || own(then, verified, p) !== own(now, 'HEAD', p));
+}
+
 // Paths outside the project give null.
 export function toRelative(dir, filePath) {
   const rel = relative(dir, resolve(dir, filePath));

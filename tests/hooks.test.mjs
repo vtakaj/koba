@@ -724,6 +724,50 @@ test('gate: passes a work branch whose spec is approved on the base and whose ve
   assert.equal(gate(dir, { KOBA_HEAD_REF: 'docs/readme' }).status, 0, 'a human branch has nothing to check');
 });
 
+test('gate and merge: merging the base branch after the check is not a change after it; changing the branch\'s own lines is (koba#25)', () => {
+  // main holds a shared file; the work branch changes its first line and adds src/app.ts; the verifier passes that.
+  const lines = (first, last) => `${first}\n${Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n')}\n${last}\n`;
+  const setup = () => {
+    const dir = makeProject();
+    const git = gitIn(dir);
+    write(dir, 'src/shared.ts', lines('first', 'last'));
+    git('add', '-A');
+    git('commit', '-q', '-m', 'shared');
+    const branch = makeBranch(dir, { files: { 'src/app.ts': 'export const a = 1;\n', 'src/shared.ts': lines('first (spec 002)', 'last') } });
+    assert.equal(node('verify.mjs', dir, ['002']).status, 0);
+    branch('add', '-A');
+    branch('commit', '-q', '-m', 'evidence');
+    // main moves on: a file the branch never touched, and the other end of the shared file.
+    git('switch', '-q', 'main');
+    write(dir, 'e2e/flow.yaml', 'steps: 1\n');
+    write(dir, 'src/shared.ts', lines('first', 'last (main)'));
+    git('add', '-A');
+    git('commit', '-q', '-m', 'other work on main');
+    git('switch', '-q', 'koba/002-approved');
+    git('merge', '-q', '--no-edit', 'main');
+    return { dir, git };
+  };
+
+  const merged = setup();
+  const r1 = gate(merged.dir);
+  assert.equal(r1.status, 0, r1.stdout + r1.stderr);
+  const m1 = node('merge.mjs', merged.dir, ['002']);
+  assert.doesNotMatch(m1.stderr + m1.stdout, /changes after the verifier's check/);
+
+  const resolved = setup();
+  write(resolved.dir, 'src/shared.ts', lines('first (spec 002, changed in the merge)', 'last (main)'));
+  resolved.git('commit', '-q', '-am', 'touch the branch\'s own line after the check');
+  const r2 = gate(resolved.dir);
+  assert.equal(r2.status, 1);
+  assert.match(r2.stdout, /changes after the verifier's check: src\/shared\.ts$/m);
+  assert.match(node('merge.mjs', resolved.dir, ['002']).stderr, /changes after the verifier's check: src\/shared\.ts/);
+
+  const taken = setup();
+  write(taken.dir, 'e2e/flow.yaml', 'steps: 2\n');
+  taken.git('commit', '-q', '-am', 'change a file that came from main');
+  assert.match(gate(taken.dir).stdout, /changes after the verifier's check: e2e\/flow\.yaml/, 'once the branch changes a file, it is its own change');
+});
+
 test('gate: does not pass without a verdict, after later changes, for an unapproved spec, or when protected files changed', () => {
   const noVerdict = makeProject();
   makeBranch(noVerdict, { verdict: null });
