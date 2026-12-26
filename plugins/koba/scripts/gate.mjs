@@ -8,7 +8,7 @@
 // Exit codes   0: passes   1: conditions not met
 import { appendFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { DEFAULT_CONFIG, classifyRisk, matchesAny, readJson, trackedRecords, tryGit } from './lib.mjs';
+import { DEFAULT_CONFIG, changedAfterVerdict, classifyRisk, matchesAny, readJson, trackedRecords, tryGit } from './lib.mjs';
 
 const dir = process.cwd();
 const head = process.env.KOBA_HEAD_REF || '';
@@ -47,12 +47,12 @@ if (!verdict) {
 } else if (verdict.verdict !== 'pass') {
   blockers.push('the verifier rejected it');
 } else {
-  const after = tryGit(dir, ['diff', '--name-only', '-z', verdict.head, 'HEAD']);
-  if (after === null) {
+  // What a merge of the base branch brought in is not a change after the check (koba#25).
+  const changed = changedAfterVerdict(dir, base, verdict.head, config.verify_exempt);
+  if (changed === null) {
     blockers.push('the commit the verifier checked is not on this branch');
-  } else {
-    const changed = after.split('\0').filter(Boolean).filter((p) => !matchesAny(p, config.verify_exempt));
-    if (changed.length > 0) blockers.push(`changes after the verifier's check: ${changed.slice(0, 5).join(', ')}`);
+  } else if (changed.length > 0) {
+    blockers.push(`changes after the verifier's check: ${changed.slice(0, 5).join(', ')}`);
   }
 }
 

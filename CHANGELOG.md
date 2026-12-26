@@ -2,6 +2,11 @@
 
 Each entry names the record it came from (its ID: an issue labeled `koba-record` in the app's repository, or before v0.11.0 a file in the app's `.koba/log/`).
 
+## v0.15.0 (2026-12-26)
+
+- Merging the base branch into a work branch after the verifier's check no longer fails the gate (koba#25, seen on kotonoha#416: five E2E files main had changed were reported as "changes after the verifier's check"). `koba-merge` and `koba / gate` count a file only when the work branch's own change to it, against the common ancestor with the base branch, differs from what it was at the check. A file only main changed, and a file both changed whose own lines the merge left alone, do not count; a conflict resolved by changing the branch's lines does, and so does any later change the branch makes. Verification runs again on the merged state as before. This loosens the gate: [ADR 0003](docs/adr/0003-merging-the-base-after-the-check.md). It applies to an app once its workflow is pinned to v0.15.0
+- Not done here: telling apart, on the gate's page, the hard-to-undo warning (which a human's merge settles) from the reasons the gate fails (koba#25's third point)
+
 ## v0.14.0 (2026-12-26)
 
 Retro of the six open records in kotonoha (kotonoha#230, #288, #396, #483, #491, #493; all from koba v0.11.0). By category: verification 2, boundary 1, environment 1, app-specific 2. Stops: spec 116 once, spec 118 twice; escaped: specs 052, 069, 092. Two causes came twice: a rerun that read old files (the earlier run's summary in specs 116 and 118; the old patch in spec 118), and a fixed patch that did not pass the type check (spec 118).
