@@ -155,21 +155,29 @@ if (!existsSync(worktree)) {
 }
 console.log(`koba-run: worktree ${worktree} (branch ${branch})`);
 
-// A spec amended on the base branch after the work branch was cut: the agent reads the spec in the worktree, while the
-// gate reads the one on the base branch. Bring the base branch into the work branch so that both read the approved
-// text, or stop here if that cannot be done (kotonoha record 2026-12-11-02).
+// The base branch moved on after the work branch was cut (a run stopped, and the spec or a file it uses was fixed on
+// the base branch): the agent would read the old files in the worktree, while the gate reads the spec on the base
+// branch. Bring the base branch into the work branch so that the run reads what was fixed, or stop here if that cannot
+// be done. First only for a changed spec (kotonoha record 2026-12-11-02); then any change, after spec 118 ran again on
+// the old copy of the patch its spec applies, fixed on main in the meantime, and stopped the same way (kotonoha#493).
 const sansStatus = (text) => text.replace(/^status:.*$/m, '').trim();
 const staleSpec = join(worktree, 'specs', specFile);
-if (existsSync(staleSpec) && sansStatus(readFileSync(staleSpec, 'utf8')) !== sansStatus(committed)) {
-  if (tryGit(worktree, ['status', '--porcelain']) !== '') {
-    preflight(`specs/${specFile} changed on ${config.base_branch}, and the worktree ${worktree} has uncommitted changes. Commit or discard them, then run again.`);
+const behind = Number(tryGit(worktree, ['rev-list', '--count', `HEAD..${config.base_branch}`]) ?? 0);
+if (behind > 0) {
+  const what = existsSync(staleSpec) && sansStatus(readFileSync(staleSpec, 'utf8')) !== sansStatus(committed)
+    ? `specs/${specFile} changed on ${config.base_branch}`
+    : `${config.base_branch} has ${behind} commit(s) that ${branch} does not have`;
+  const dirty = tryGit(worktree, ['status', '--porcelain', '--untracked-files=all']);
+  if (dirty !== '') {
+    const files = dirty.split('\n').map((l) => l.trim().replace(/^\S{1,2}\s+/, '')).slice(0, 5).join(', ');
+    preflight(`${what}, and the worktree ${worktree} has uncommitted changes (${files}), left by an earlier run. Commit or discard them, then run again: the run has to start from what is on ${config.base_branch} now.`);
   }
   const merged = spawnSync('git', ['merge', '-q', '--no-edit', config.base_branch], { cwd: worktree, encoding: 'utf8' });
   if (merged.status !== 0) {
     spawnSync('git', ['merge', '--abort'], { cwd: worktree });
-    preflight(`specs/${specFile} changed on ${config.base_branch}, and ${config.base_branch} does not merge cleanly into ${branch}. Merge it by hand in ${worktree}, then run again.`);
+    preflight(`${what}, and ${config.base_branch} does not merge cleanly into ${branch}. Merge it by hand in ${worktree}, then run again.`);
   }
-  console.log(`koba-run: the spec changed on ${config.base_branch}: brought ${config.base_branch} into ${branch}.`);
+  console.log(`koba-run: ${what}: brought ${config.base_branch} into ${branch}.`);
 }
 
 const setup = join(worktree, '.koba', 'setup.sh');
@@ -216,6 +224,20 @@ if (process.platform === 'darwin' && process.env.KOBA_KEEP_AWAKE !== '0') {
   }
 }
 
+// The summary of an earlier run of this spec (one that stopped) describes that run: the verifier read it as this run's
+// evidence and flagged it, and the pull request carried it (kotonoha#483, kotonoha#495). Take it out of the branch before
+// the agent starts; this run writes its own when it ends.
+const evidenceRel = join('.koba', 'evidence', specId);
+const earlier = ['run.json', 'run.md'].map((f) => join(evidenceRel, f)).filter((f) => existsSync(join(worktree, f)));
+if (earlier.length) {
+  spawnSync('git', ['rm', '-q', '--cached', '--ignore-unmatch', '--', ...earlier], { cwd: worktree });
+  for (const f of earlier) rmSync(join(worktree, f), { force: true });
+  if (tryGit(worktree, ['diff', '--cached', '--quiet', '--', ...earlier]) === null) {
+    git(worktree, ['commit', '-q', '-m', `Evidence: spec ${specId} (remove the summary of the earlier run)`, '--', ...earlier]);
+  }
+  console.log(`koba-run: removed the summary of the earlier run (${earlier.map((f) => basename(f)).join(', ')}).`);
+}
+
 const startedAt = Date.now();
 const run = spawnSync(
   'claude',
@@ -243,7 +265,6 @@ if (typeof text === 'string') writeFileSync(join(evidenceDir, 'run.md'), redact(
 console.log(typeof text === 'string' ? text : run.stdout);
 
 // The run's own record goes into the branch, so that nothing is left uncommitted for the gate.
-const evidenceRel = join('.koba', 'evidence', specId);
 git(worktree, ['add', '--', evidenceRel]);
 if (tryGit(worktree, ['diff', '--cached', '--quiet', '--', evidenceRel]) === null) {
   git(worktree, ['commit', '-q', '-m', `Evidence: spec ${specId} (run)`, '--', evidenceRel]);

@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { closingLines, githubRepoUrl, globToRegExp, openRecordsNotice, parseRecord, pullRequestBody, pullRequestSummary, markdownSection, decisionLeads, recordIssue, specHumanChecks, specIrreversible, specIssues, stopIssue, verifyNotAlone } from '../plugins/koba/scripts/lib.mjs';
+import { closingLines, githubRepoUrl, globToRegExp, openRecordsNotice, parseRecord, pullRequestBody, pullRequestSummary, markdownSection, decisionLeads, recordIssue, specHumanChecks, specIrreversible, specIssues, stopIssue, verifyNotAlone, writesWithHeredoc } from '../plugins/koba/scripts/lib.mjs';
 
 const scripts = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugins', 'koba', 'scripts');
 
@@ -351,15 +351,50 @@ test('run: a spec amended on main after the work branch was cut is brought into 
   amend('AC-9 amended');
   const r = node('run.mjs', dir, ['002', '--dry-run']);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /the spec changed on main/);
+  assert.match(r.stdout, /specs\/002-approved\.md changed on main: brought main into/);
   assert.match(readFileSync(join(worktree, 'specs/002-approved.md'), 'utf8'), /AC-9 amended/);
-  assert.doesNotMatch(node('run.mjs', dir, ['002', '--dry-run']).stdout, /the spec changed on main/, 'nothing to bring in the second time');
+  assert.doesNotMatch(node('run.mjs', dir, ['002', '--dry-run']).stdout, /specs\/002-approved\.md changed on main: brought main into/, 'nothing to bring in the second time');
   amend('AC-10 amended');
   write(worktree, 'src/half-done.ts', 'export const a = 1;\n');
   const stopped = node('run.mjs', dir, ['002', '--dry-run']);
   assert.equal(stopped.status, 2, stopped.stdout + stopped.stderr);
   assert.match(stopped.stderr, /uncommitted changes/);
   assert.doesNotMatch(readFileSync(join(worktree, 'specs/002-approved.md'), 'utf8'), /AC-10 amended/);
+});
+
+test('run: a file the spec uses, fixed on main after a run stopped, is brought into the worktree, or the run stops (kotonoha#493)', () => {
+  const dir = makeProject();
+  const git = gitIn(dir);
+  assert.equal(node('run.mjs', dir, ['002', '--dry-run']).status, 0);
+  const worktree = join(dirname(dir), `${basename(dir)}.koba`, '002');
+  write(worktree, 'src/applied.ts', 'export const half = 1;\n');
+  write(dir, 'work-items/002.patch', 'fixed patch\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'fix the patch of spec 002');
+  const stopped = node('run.mjs', dir, ['002', '--dry-run']);
+  assert.equal(stopped.status, 2, stopped.stdout + stopped.stderr);
+  assert.match(stopped.stderr, /main has 1 commit\(s\) that koba\/002-approved does not have.*uncommitted changes \(src\/applied\.ts\)/);
+  assert.ok(!existsSync(join(worktree, 'work-items/002.patch')));
+  rmSync(join(worktree, 'src/applied.ts'));
+  const r = node('run.mjs', dir, ['002', '--dry-run']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /brought main into koba\/002-approved/);
+  assert.equal(readFileSync(join(worktree, 'work-items/002.patch'), 'utf8'), 'fixed patch\n');
+});
+
+test('run: the summary of an earlier run is gone before the agent starts, and the new run writes its own (kotonoha#483)', () => {
+  const dir = makeProject();
+  const bin = realpathSync(mkdtempSync(join(tmp, 'koba-claude-')));
+  // The stand-in says whether it found the earlier summary when it started.
+  writeFileSync(join(bin, 'claude'), '#!/usr/bin/env bash\nif [ -e .koba/evidence/002/run.md ]; then s=stale; else s=fresh; fi\nprintf \'{"result":"%s"}\\n\' "$s"\n', { mode: 0o755 });
+  const env = { KOBA_OFFLINE: '1', PATH: `${bin}:${process.env.PATH}` };
+  node('run.mjs', dir, ['002'], { env });
+  const worktree = join(dirname(dir), `${basename(dir)}.koba`, '002');
+  const runMd = () => gitIn(worktree)('show', 'HEAD:.koba/evidence/002/run.md').trim();
+  assert.equal(runMd(), 'fresh');
+  const second = node('run.mjs', dir, ['002'], { env });
+  assert.match(second.stdout, /removed the summary of the earlier run \(run\.json, run\.md\)/);
+  assert.equal(runMd(), 'fresh', 'the agent of the second run did not see the first run\'s summary');
 });
 
 test('run: approval is checked on the spec committed to main (uncommitted rewrites are not looked at)', () => {
@@ -929,6 +964,39 @@ test('guard: koba-verify must be the whole of its Bash call', () => {
   assert.equal(guardBash(dir, 'koba-verify 002'), 'none');
   assert.equal(guardBash(dir, 'npm test && npm run lint'), 'none');
   assert.equal(guardBash(makeProject({ koba: false }), 'cd sub; koba-verify 002'), 'none', 'outside koba it does nothing');
+});
+
+test('guard: the implementer cannot write a file with a heredoc; other sessions and other heredocs pass (kotonoha#396)', () => {
+  const writes = [
+    "python3 - <<'EOF'\nopen('src/App.test.tsx','w').write('x')\nEOF",
+    "cd src && python3 <<EOF\nprint(1)\nEOF",
+    "node - <<'JS'\nrequire('fs').writeFileSync('a.ts','')\nJS",
+    "cat > src/a.ts <<'EOF'\nexport const a = 1;\nEOF",
+    "cat <<EOF >> notes.md\nline\nEOF",
+    "tee src/a.ts <<'EOF' >/dev/null\nx\nEOF",
+    "cat <<-EOF > a.txt\n\tx\n\tEOF",
+  ];
+  const others = [
+    "git commit -q -F - <<'EOF'\nspec 002: a > b\nEOF",
+    'gh pr create --title t --body "$(cat <<\'EOF\'\nbody\nEOF\n)"',
+    "grep -c x <<< 'a > b'",
+    "cat <<'EOF'\nif a > b then\nEOF",
+    'npm test > /dev/null 2>&1',
+    'echo $((1<<3))',
+    'python3 scripts/check.py > out.txt',
+  ];
+  for (const c of writes) assert.equal(writesWithHeredoc(c), true, c);
+  for (const c of others) assert.equal(writesWithHeredoc(c), false, c);
+  const dir = makeProject();
+  const as = (agent_type, command) => {
+    const r = node('guard-bash.mjs', dir, [], { input: { tool_name: 'Bash', tool_input: { command }, ...(agent_type ? { agent_type } : {}) } });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : 'none';
+  };
+  assert.equal(as('koba:implementer', writes[0]), 'deny');
+  assert.equal(as('koba:implementer', others[0]), 'none');
+  assert.equal(as('koba:verifier', writes[0]), 'none', 'only the implementer is bound by it');
+  assert.equal(as(undefined, writes[0]), 'none', 'the main session is left alone');
 });
 
 test('verify: says that it started, on the screen and in the result file, before the script runs', () => {

@@ -21,6 +21,7 @@ For each acceptance criterion, check the following.
    - It is skipped, or only runs conditionally
 3. Whether `verify.log` has a record that the test ran and passed.
 4. For a criterion about the screen, whether a screenshot is in the evidence folder and shows what the criterion says (read the image to check).
+5. Whether each concrete value the criterion names (a word, a count, a time) agrees with the example input it names and with the spec's changes. When the criterion's literal value differs from what the test checks, it is not "met" on the test alone, even when the test follows the changes: report the mismatch under "Things for a human to check", and say which one the test follows (kotonoha#230: a criterion named `the` as the fourth word of a phrase whose fourth word is `leave`, and was marked met without a word).
 
 In addition, look at the following.
 
@@ -35,6 +36,7 @@ When you are given a draft spec and no evidence folder (the spec skill does this
 
 - Criteria that can only be met by going against a testing rule in the project's `CLAUDE.md` (for example, an E2E screenshot or assertion of a state that lasts a fixed time, where the project says E2E must not depend on the moment). Name the criterion and quote the rule.
 - Criteria whose "How to verify" a machine cannot pass or fail.
+- Concrete values in a criterion (words, counts, times) that do not agree with the example input it names or with the spec's changes.
 - Criteria that fix a figure the spec does not own and that other work on the base branch changes (the total number of tests in a summary line, a count of files). A pull request merged before the run makes it wrong. Name the criterion and say how to write it against the base branch, or as a count of what this spec adds.
 - Decisions in the work item that the implementation must show and that no criterion covers.
 - An empty `human_check` in a spec whose criteria change what a user sees (a new or changed screen, a color, a wording). The work would be merged with nobody looking at it.
