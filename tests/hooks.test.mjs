@@ -268,6 +268,34 @@ test('spec: human_check is a list, and a spec without the field says nothing', (
   assert.deepEqual(specHumanChecks('---\nhuman_check: [an unclosed (bracket, still two items]\n---\n').length, 1);
 });
 
+test('spec: a list in the front matter may be written over several lines (koba#22)', () => {
+  // A block list: one item a line, a comma inside an item stays, an indented line continues the item, notes go.
+  assert.deepEqual(specHumanChecks('---\nid: 1\nhuman_check:   # what a human looks at\n  - the home screen in 037-home.png\n  - "one, two"   # note\n\n  - the answer in 014-hint.png,\n    and its faint word\nissues: [3]\n---\n'),
+    ['the home screen in 037-home.png', 'one, two', 'the answer in 014-hint.png, and its faint word']);
+  assert.deepEqual(specHumanChecks('---\nhuman_check:\n- at the same indent as the key\nstatus: approved\n---\n'), ['at the same indent as the key']);
+  // A flow list spread over lines, with a trailing comma and the closing bracket on a line of its own.
+  assert.deepEqual(specHumanChecks('---\nhuman_check: [\n  the home screen in 037-home.png,   # note\n  "a, b",\n]\nstatus: approved\n---\n'),
+    ['the home screen in 037-home.png', 'a, b']);
+  assert.deepEqual(specHumanChecks('---\nhuman_check: [\n]\n---\n'), [], 'an empty list over two lines is still empty');
+  // Nothing that could be read as an empty list by mistake: an empty `human_check` lets the factory merge unseen.
+  assert.equal(specHumanChecks('---\nhuman_check:\nstatus: approved\n---\n'), null, 'a field with no items says nothing');
+  assert.equal(specHumanChecks('---\nhuman_check:\n  -\n  - # later\n---\n'), null, 'empty items say nothing');
+  assert.equal(specHumanChecks('---\nhuman_check: [the home screen,\nstatus: approved\n---\n'), null, 'a list not closed before the next field');
+  assert.equal(specHumanChecks('---\nhuman_check: the home screen\n---\n'), null, 'a plain value is not a list');
+  // The other lists read the same way.
+  assert.deepEqual(specIrreversible('---\nirreversible:\n  - the shape of the table "chunks"\n  - a new dependency, zod\n---\n'), ['the shape of the table "chunks"', 'a new dependency, zod']);
+  assert.deepEqual(specIrreversible('---\nirreversible: [\n  a, b\n]\n---\n'), ['a', 'b']);
+  assert.deepEqual(specIssues('---\nissues:\n  - 45\n  - "#46"\n  - #47\n---\n'), [45, 46, 47]);
+});
+
+test('merge: reads a human_check written as a block list (koba#22)', () => {
+  const dir = makeProject({ config: { auto_merge: true }, humanCheck: '\n  - the home screen in 037-home.png' });
+  makeBranch(dir);
+  const r = node('merge.mjs', dir, ['002']);
+  assert.doesNotMatch(r.stdout + r.stderr, /does not say whether a human has to look/);
+  assert.deepEqual(readJson(dir, '.koba/evidence/002/merge.json').human_check, ['the home screen in 037-home.png']);
+});
+
 test('merge: a hard-to-undo change waits for a human even with auto-merge on. It goes in once a human approves', () => {
   const dir = makeProject({ config: { auto_merge: true } });
   const git = makeBranch(dir, { files: { 'package.json': '{}\n' } });

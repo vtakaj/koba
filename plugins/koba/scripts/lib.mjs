@@ -411,18 +411,47 @@ export function specHumanChecks(specText) {
   const head = /^---\n([\s\S]*?)\n---/.exec(String(specText || ''))?.[1] ?? '';
   const list = frontMatterList(head, 'human_check');
   if (list === null) return null;
-  return splitList(list).map(unquote).filter(Boolean);
+  return list.map(unquote).filter(Boolean);
 }
 // An item written in quotation marks, without them. A mark at one end only is part of the words: `the table "The
 // chunks"` lost its last mark (kotonoha#69).
 function unquote(item) {
   return item.replace(/^(["'])(.*)\1$/, '$2');
 }
-// The inside of a one-line list in the front matter (`name: [a, b]   # note`), or null when the field is not there.
-// The list ends at the `]` that closes it, so that an item may hold brackets of its own and the note may too.
+// The items of a list in the front matter, or null when the field is not there or holds no list. Three forms are read:
+// on one line (`name: [a, b]   # note`), a flow list spread over lines (`name: [` … `]`), and a block list (`name:`,
+// then `- item` on a line of its own for each item; a more indented line under an item continues it). Until koba#22
+// only the first was read, and a spec that wrote `human_check` as a block list was reported as not saying.
+// A block list whose items are all empty is null, not empty: an empty `human_check` lets the factory merge unseen.
 function frontMatterList(head, name) {
-  const rest = new RegExp(`^${name}:[ \\t]*\\[(.*)$`, 'm').exec(head)?.[1];
-  if (rest === undefined) return null;
+  const lines = head.split('\n');
+  const at = lines.findIndex((line) => line.startsWith(`${name}:`));
+  if (at === -1) return null;
+  const value = lines[at].slice(name.length + 1);
+  if (/^[ \t]*\[/.test(value)) {
+    const first = value.slice(value.indexOf('[') + 1);
+    const oneLine = closedList(first);
+    if (oneLine !== null) return splitList(oneLine);
+    const next = lines.slice(at + 1);
+    const end = next.findIndex((line) => FRONT_MATTER_KEY.test(line));
+    const spread = closedList([first, ...(end === -1 ? next : next.slice(0, end))].map(withoutNote).join(' '));
+    return spread === null ? null : splitList(spread);
+  }
+  if (withoutNote(value).trim() !== '') return null;
+  const items = [];
+  for (const line of lines.slice(at + 1)) {
+    if (withoutNote(line).trim() === '') continue;
+    const item = /^[ \t]*-(?:[ \t]+(.*))?$/.exec(line);
+    if (item) items.push(withoutNote(item[1] ?? '').trim());
+    else if (/^[ \t]/.test(line) && items.length > 0) items[items.length - 1] = `${items.at(-1)} ${withoutNote(line).trim()}`.trim();
+    else break;
+  }
+  return items.some(Boolean) ? items : null;
+}
+const FRONT_MATTER_KEY = /^[A-Za-z_][\w-]*:/;
+// The text of a list up to the `]` that closes it, so that an item may hold brackets of its own and the note after
+// the list may too; null when it is not closed.
+function closedList(rest) {
   let depth = 0;
   for (let i = 0; i < rest.length; i += 1) {
     if (rest[i] === '[') depth += 1;
@@ -433,7 +462,11 @@ function frontMatterList(head, name) {
   }
   return null;
 }
-// The items of such a list. A comma inside brackets or quotation marks belongs to its item: "the answer in x.png
+// A line without its note (` # ...`). A `#` not followed by a space stays, as in `#45`.
+function withoutNote(line) {
+  return line.replace(/(?:^|[ \t])#(?:[ \t].*)?$/, '');
+}
+// The items of a flow list. A comma inside brackets or quotation marks belongs to its item: "the answer in x.png
 // (shown words, the faint word)" is one point, and was shown to the owner as three (kotonoha#65).
 function splitList(list) {
   const items = [];
@@ -459,7 +492,7 @@ function splitList(list) {
 // merge (kotonoha#46 after kotonoha#51). Anything that is not a positive whole number is dropped.
 export function specIssues(specText) {
   const head = /^---\n([\s\S]*?)\n---/.exec(String(specText || ''))?.[1] ?? '';
-  const numbers = splitList(frontMatterList(head, 'issues') ?? '').map((item) => /^#?([1-9]\d*)$/.exec(unquote(item))?.[1]).filter(Boolean).map(Number);
+  const numbers = (frontMatterList(head, 'issues') ?? []).map((item) => /^#?([1-9]\d*)$/.exec(unquote(item))?.[1]).filter(Boolean).map(Number);
   return [...new Set(numbers)];
 }
 // GitHub closes an issue only when each number has its own keyword ("Closes #1, #2" closes the first alone).
@@ -497,7 +530,7 @@ function saysNone(section) {
 // What a spec lists as hard to undo (`irreversible` in its front matter).
 export function specIrreversible(specText) {
   const head = /^---\n([\s\S]*?)\n---/.exec(String(specText || ''))?.[1] ?? '';
-  return splitList(frontMatterList(head, 'irreversible') ?? '').map(unquote).filter(Boolean);
+  return (frontMatterList(head, 'irreversible') ?? []).map(unquote).filter(Boolean);
 }
 
 // The body of the pull request of a spec: only what a human has to read to decide the merge (koba#27). The evidence
