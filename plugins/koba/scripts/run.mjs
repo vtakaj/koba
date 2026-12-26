@@ -25,7 +25,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PLUGIN_ROOT, RECORD_DESCRIPTION, RECORD_LABEL, fileRecords, git, kobaVersion, loadConfig, localRecords, openIssue, openRecordIssues, openRecordsNotice, redactHome, stopIssue, syncWithRemote, tryGit, writeJson } from './lib.mjs';
+import { PLUGIN_ROOT, RECORD_DESCRIPTION, RECORD_LABEL, askVerifier, conflictsAnswer, fileRecords, git, kobaVersion, loadConfig, localRecords, openIssue, openRecordIssues, openRecordsNotice, redactHome, specsMergedSince, stopIssue, syncWithRemote, tryGit, writeJson } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -178,6 +178,28 @@ if (behind > 0) {
     preflight(`${what}, and ${config.base_branch} does not merge cleanly into ${branch}. Merge it by hand in ${worktree}, then run again.`);
   }
   console.log(`koba-run: ${what}: brought ${config.base_branch} into ${branch}.`);
+}
+
+// Specs merged after this one was approved: it was checked as a draft against the base branch of that time, not
+// against them. Spec 033 of kotonoha ran again after spec 034 was merged, their criteria could not both be met, and
+// that was found only by the verifier at the end of a whole run (koba#21). The verifier reads them together here, in
+// the worktree, which now holds the base branch, before anything is implemented. A spec amended or approved again after
+// those merges is not checked again. A dry run starts no agent and only names them.
+const mergedSince = specsMergedSince(top, config.base_branch, specFile);
+if (mergedSince.length) {
+  const names = mergedSince.join(', ');
+  if (dryRun) console.log(`koba-run: specs merged since spec ${specId} was approved: ${names}. A real run has the verifier check it against them first.`);
+  else {
+    console.log(`koba-run: preflight: the verifier is checking specs/${specFile} against the specs merged since its approval (${names})…`);
+    const reply = askVerifier(worktree, `Check this approved spec against the specs merged after its approval: specs/${specFile} against ${names}. There is no evidence folder.`);
+    const answer = conflictsAnswer(reply);
+    if (answer !== 'none') {
+      const why = reply === null ? 'the check did not finish'
+        : answer === 'found' ? 'its criteria conflict with them' : 'the verifier did not say whether they conflict';
+      preflight(`specs/${specFile} was checked against the specs merged since its approval (${names}), and ${why}. Amend the spec (the owner approves it again), then run again.${reply ? `\n\n${reply}` : ''}`);
+    }
+    console.log('koba-run: preflight: no conflict with the specs merged since its approval.');
+  }
 }
 
 const setup = join(worktree, '.koba', 'setup.sh');

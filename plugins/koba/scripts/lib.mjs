@@ -117,6 +117,46 @@ export function tryGit(dir, args) {
   }
 }
 
+// The verifier started on its own (`claude -p --agent koba:verifier`) in dir, with a request: its reply, or null when
+// the run did not end the way a finished one does. koba-spec-check and koba-run's check of a spec against the specs
+// merged after its approval use it.
+export function askVerifier(dir, request) {
+  const run = spawnSync(
+    'claude',
+    ['-p', request, '--plugin-dir', PLUGIN_ROOT, '--agent', 'koba:verifier', '--permission-prompts', 'none', '--output-format', 'json'],
+    { cwd: dir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] },
+  );
+  let said = null;
+  try {
+    said = JSON.parse(run.stdout);
+  } catch {
+    // Not JSON: the run did not end the way a finished one does.
+  }
+  if (run.status !== 0 || !said || said.is_error || typeof said.result !== 'string' || !said.result.trim()) return null;
+  return said.result.trim();
+}
+
+// The specs that are done on the base branch and whose file changed there after the last commit that changed this
+// spec (its approval, or a later amendment): work merged after the spec was approved, which the spec was never checked
+// against. Spec 033 of kotonoha ran again after spec 034 was merged, no code could meet both, and only the verifier
+// found it, after a whole run (koba#21). Paths from the top of the repository, oldest change first.
+export function specsMergedSince(dir, base, specFile) {
+  const approval = tryGit(dir, ['log', '-1', '--format=%H', base, '--', `specs/${specFile}`]);
+  if (!approval) return [];
+  const changed = tryGit(dir, ['log', '--reverse', '--format=', '--name-only', `${approval}..${base}`, '--', 'specs/']) ?? '';
+  const files = [...new Set(changed.split('\n').map((f) => f.trim()).filter((f) => /^specs\/[^/]+\.md$/.test(f)))];
+  return files.filter((f) => f !== `specs/${specFile}` && !f.endsWith('/_template.md')
+    && /^status:\s*done\b/m.test(/^---\n([\s\S]*?)\n---/.exec(tryGit(dir, ['show', `${base}:${f}`]) ?? '')?.[1] ?? ''));
+}
+
+// The verifier's answer to that check: the last line `Conflicts: none` or `Conflicts: found`, or null when it gives
+// neither. koba-run stops on anything but "none"; a "none" only lets the run start, and the run's own verification and
+// the verifier's cross-check of the evidence still decide the merge.
+export function conflictsAnswer(reply) {
+  const lines = String(reply || '').trim().split('\n');
+  return /^\**Conflicts:\s*(none|found)\**\.?\s*$/i.exec(lines.at(-1).trim())?.[1].toLowerCase() ?? null;
+}
+
 // Uncommitted files (excluding .koba/run/).
 function uncommittedFiles(dir) {
   // Do not use tryGit: it trims surrounding whitespace (when the leading status column is a space, the first character of the path is lost).
