@@ -17,7 +17,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { trackedRecords, branchChanges, classifyRisk, followUpIssue, git, githubRepoUrl, homeForms, kobaVersion, loadConfig, matchesAny, openIssue, pendingChanges, pullRequestBody, pullRequestSummary, readJson, specHumanChecks, specIssues, closingLines, tryGit, writeJson } from './lib.mjs';
+import { trackedRecords, branchChanges, classifyRisk, followUpIssue, git, githubRepoUrl, homeForms, kobaVersion, loadConfig, megabytes, pruneEvidence, matchesAny, openIssue, pendingChanges, pullRequestBody, pullRequestSummary, readJson, specHumanChecks, specIssues, closingLines, tryGit, writeJson } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = process.cwd();
@@ -187,7 +187,20 @@ if (decision.decision === 'blocked') {
   process.exit(1);
 }
 
-// From here the conditions are met. The spec is done once this branch is merged, so the mark goes into the branch.
+// From here the conditions are met.
+// The bulky evidence of the specs already merged leaves the tree, in a commit of its own on this branch: screenshots
+// and outputs nobody reads once a pull request is merged (koba#26, design 0002). The files decisions are made from
+// stay, and an old pull request's images point at its own commit. The clean-up never stops the merge.
+if (config.prune_evidence !== false) {
+  try {
+    const pruned = pruneEvidence(dir, config.base_branch, specId);
+    if (pruned) console.log(`koba-merge: removed ${pruned.files.length} evidence file${pruned.files.length === 1 ? '' : 's'} of merged specs from the tree (${megabytes(pruned.bytes)}); the files decisions are made from stay.`);
+  } catch (e) {
+    console.log(`koba-merge: could not prune the evidence of merged specs (${e.message}).`);
+  }
+}
+
+// The spec is done once this branch is merged, so the mark goes into the branch.
 setSpecStatus(dir, 'approved', 'done', `Mark spec ${specId} as done`);
 const reasons = risk.reasons.map((r) => `- ${r.path} (${r.rule})`).join('\n');
 

@@ -19,6 +19,8 @@ export const DEFAULT_CONFIG = {
   verify_exempt: ['**/*.md', '.koba/log/**', '.koba/evidence/**'],
   max_stop_blocks: 3,
   auto_merge: false,
+  // Whether koba-merge removes from the tree the bulky evidence of merged specs (design 0002).
+  prune_evidence: true,
 };
 
 export function readStdinJson() {
@@ -542,6 +544,65 @@ function runLines(run) {
     lines.push(`  - ${d.tool_name ?? 'tool'}${what ? `: \`${what}\`` : ''}`);
   }
   return lines;
+}
+
+// The files of a spec's evidence that decisions are made from, and that the pull request and the retro read. They
+// stay in the tree for good; the rest of a merged spec's evidence is pruned (koba#26, design 0002).
+export const EVIDENCE_KEPT = ['report.md', 'verdict.json', 'result.json', 'merge.json', 'run.json', 'run.md'];
+
+// The evidence files in HEAD's tree that can leave it: those of the specs that are `done` on the base branch, apart
+// from the files in EVIDENCE_KEPT and from the spec `except` (the spec of the branch). A folder with no spec of its
+// name is left alone. Which specs are done is read from the base branch, which a work branch cannot change.
+export function prunableEvidence(dir, base, except = null) {
+  const specs = (tryGit(dir, ['ls-tree', '--name-only', `${base}:specs`]) ?? '').split('\n').filter((f) => f.endsWith('.md'));
+  const done = new Set();
+  for (const name of specs) {
+    const id = /^([^-]+)-/.exec(name)?.[1];
+    if (!id || id === except) continue;
+    const head = /^---\n([\s\S]*?)\n---/.exec(tryGit(dir, ['show', `${base}:specs/${name}`]) ?? '')?.[1] ?? '';
+    if (/^status:\s*done\b/m.test(head)) done.add(id);
+  }
+  if (done.size === 0) return [];
+  const files = (tryGit(dir, ['ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', '.koba/evidence']) ?? '').split('\0').filter(Boolean);
+  return files.filter((path) => {
+    const m = /^\.koba\/evidence\/([^/]+)\/(.+)$/.exec(path);
+    return m && done.has(m[1]) && !EVIDENCE_KEPT.includes(m[2]);
+  });
+}
+
+// Removes those files from the tree in one commit. Returns { files, bytes }, or null when nothing was removed or the
+// commit failed (the index is then put back). It never pushes.
+export function pruneEvidence(dir, base, except = null, message = 'Prune the evidence of merged specs') {
+  const files = prunableEvidence(dir, base, except);
+  if (files.length === 0) return null;
+  const sizes = new Map((tryGit(dir, ['ls-tree', '-r', '-l', '-z', 'HEAD', '--', '.koba/evidence']) ?? '').split('\0').filter(Boolean)
+    .map((entry) => /^\S+ \S+ \S+ +(\d+|-)\t(.+)$/.exec(entry)).filter(Boolean).map((m) => [m[2], Number(m[1]) || 0]));
+  const bytes = files.reduce((sum, file) => sum + (sizes.get(file) ?? 0), 0);
+  // In batches, so that a long list does not exceed the length of a command line.
+  const batches = [];
+  for (let i = 0; i < files.length; i += 200) batches.push(files.slice(i, i + 200));
+  const restore = () => {
+    for (const batch of batches) {
+      tryGit(dir, ['reset', '-q', 'HEAD', '--', ...batch]);
+      tryGit(dir, ['checkout', 'HEAD', '--', ...batch]);
+    }
+  };
+  for (const batch of batches) {
+    if (tryGit(dir, ['rm', '-q', '--', ...batch]) === null) {
+      restore();
+      return null;
+    }
+  }
+  // Only what is under .koba/evidence goes into this commit, whatever else is staged.
+  if (tryGit(dir, ['commit', '-q', '-m', message, '--', '.koba/evidence']) === null) {
+    restore();
+    return null;
+  }
+  return { files, bytes };
+}
+
+export function megabytes(bytes) {
+  return `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
 // The issue that tells the owner a run stopped. A stop used to be visible only in the terminal and in the worktree

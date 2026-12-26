@@ -1103,3 +1103,70 @@ test('spec-check: a check that did not run is not reported as clean', () => {
   assert.match(none.stderr, /no spec found/);
   assert.equal(node('spec-check.mjs', dir, [], {}).status, 64);
 });
+
+// Specs 003 (done) and 004 (approved) on main, with evidence of both, and a folder that is not a spec.
+function addMergedEvidence(dir) {
+  write(dir, 'specs/003-done.md', '---\nid: 003\nstatus: done   # draft / approved / done\n---\n');
+  write(dir, 'specs/004-open.md', '---\nid: 004\nstatus: approved\n---\n');
+  for (const f of ['report.md', 'verdict.json', 'result.json', 'merge.json', 'run.json', 'run.md']) write(dir, `.koba/evidence/003/${f}`, `${f}\n`);
+  write(dir, '.koba/evidence/003/003-home.png', 'x'.repeat(2048));
+  write(dir, '.koba/evidence/003/ac3-full.txt', 'Tests: 3 passed\n');
+  write(dir, '.koba/evidence/004/004-home.png', 'y');
+  write(dir, '.koba/evidence/design/look.png', 'z');
+  const git = gitIn(dir);
+  git('add', '-A');
+  git('commit', '-q', '-m', 'merged specs and their evidence');
+}
+const treeFiles = (dir, ref = 'HEAD') => gitIn(dir)('ls-tree', '-r', '--name-only', ref, '--', '.koba/evidence').trim().split('\n').filter(Boolean);
+
+test('prune: removes the bulky evidence of done specs in one commit, and keeps what decisions are made from', () => {
+  const dir = makeProject();
+  addMergedEvidence(dir);
+  const git = gitIn(dir);
+  const onMain = node('prune.mjs', dir, []);
+  assert.equal(onMain.status, 64, 'not on the base branch: the removal goes through a pull request');
+  assert.match(onMain.stderr, /branch of its own/);
+
+  const dry = node('prune.mjs', dir, ['--dry-run']);
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.match(dry.stdout, /^\.koba\/evidence\/003\/003-home\.png\n\.koba\/evidence\/003\/ac3-full\.txt\nkoba-prune: 2 files would leave the tree/);
+  assert.equal(treeFiles(dir).length, 10, 'a dry run changes nothing');
+
+  git('switch', '-q', '-c', 'chore/prune');
+  const before = git('rev-parse', 'HEAD').trim();
+  const r = node('prune.mjs', dir, []);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /removed 2 files \(0\.0 MB\) in one commit on chore\/prune/);
+  assert.equal(git('rev-list', '--count', `${before}..HEAD`).trim(), '1');
+  assert.equal(git('log', '-1', '--format=%s').trim(), 'Prune the evidence of merged specs');
+  const kept = treeFiles(dir);
+  assert.ok(!kept.includes('.koba/evidence/003/003-home.png') && !kept.includes('.koba/evidence/003/ac3-full.txt'), kept.join('\n'));
+  for (const f of ['report.md', 'verdict.json', 'result.json', 'merge.json', 'run.json', 'run.md']) assert.ok(kept.includes(`.koba/evidence/003/${f}`), f);
+  assert.ok(kept.includes('.koba/evidence/004/004-home.png'), 'a spec not done keeps its evidence');
+  assert.ok(kept.includes('.koba/evidence/design/look.png'), 'a folder with no spec is left alone');
+  assert.ok(!existsSync(join(dir, '.koba/evidence/003/003-home.png')));
+  assert.equal(git('status', '--porcelain').trim(), '');
+  assert.ok(git('cat-file', '-e', `${before}:.koba/evidence/003/003-home.png`) === '', 'the history keeps the file');
+  assert.match(node('prune.mjs', dir, []).stdout, /nothing to remove/);
+});
+
+test('merge: the work branch also drops the bulky evidence of merged specs, unless prune_evidence is false', () => {
+  for (const prune of [true, false]) {
+    const { dir, worktree, main, git } = makeRemoteProject(prune ? {} : { prune_evidence: false });
+    addMergedEvidence(dir);
+    main('push', '-q', 'origin', 'main');
+    git('merge', '-q', 'main');
+    write(worktree, '.koba/evidence/002/002-top.png', 'w');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'evidence of 002');
+    write(worktree, '.koba/evidence/002/verdict.json', JSON.stringify({ spec: '002', verdict: 'pass', head: git('rev-parse', 'HEAD').trim() }));
+    const gh = fakeGh();
+    const r = node('merge.mjs', worktree, ['002'], { env: gh.env });
+    assert.equal(r.status, 3, r.stdout + r.stderr);
+    const files = treeFiles(worktree);
+    assert.equal(files.includes('.koba/evidence/003/003-home.png'), !prune, files.join('\n'));
+    assert.ok(files.includes('.koba/evidence/003/report.md') && files.includes('.koba/evidence/002/002-top.png'), 'the spec of the branch keeps its evidence');
+    assert.equal(/removed 2 evidence files of merged specs/.test(r.stdout), prune, r.stdout);
+    assert.equal(git('log', '--format=%s', 'main..HEAD').includes('Prune the evidence of merged specs'), prune);
+  }
+});
