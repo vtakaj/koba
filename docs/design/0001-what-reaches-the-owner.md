@@ -1,6 +1,6 @@
 # Design 0001: What reaches the owner, as issues and pull requests
 
-- Status: built in v0.9.0
+- Status: built in v0.9.0. Part 2 changed in v0.12.0: the body holds the points to decide and links the evidence page (koba#27)
 - Date: 2026-12-12
 - Decision: [ADR 0001](../adr/0001-the-owner-follows-the-work-on-the-remote.md)
 

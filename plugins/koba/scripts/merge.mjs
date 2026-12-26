@@ -17,7 +17,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { trackedRecords, branchChanges, classifyRisk, followUpIssue, git, githubRepoUrl, homeForms, kobaVersion, loadConfig, matchesAny, openIssue, pendingChanges, pullRequestBody, readJson, runSummary, specHumanChecks, specIssues, closingLines, tryGit, writeJson } from './lib.mjs';
+import { trackedRecords, branchChanges, classifyRisk, followUpIssue, git, githubRepoUrl, homeForms, kobaVersion, loadConfig, matchesAny, openIssue, pendingChanges, pullRequestBody, pullRequestSummary, readJson, specHumanChecks, specIssues, closingLines, tryGit, writeJson } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = process.cwd();
@@ -200,31 +200,39 @@ if (online) {
   if (view.status === 0 && view.stdout.startsWith('OPEN ')) {
     url = view.stdout.trim().slice(5);
   } else {
-    const report = join(evidenceDir, 'report.md');
     const title = specTitle();
-    // The body is the evidence page, with its screenshots made visible in a pull request (see pullRequestBody),
-    // followed by the figures of the run: the owner decides from the pull request, without the terminal.
-    // The issues the approved spec says it resolves: merging the pull request closes them.
+    // The body holds what a human has to read to decide the merge: what changes, the points to look at, the
+    // decisions and what is hard to undo, and the figures of the run. The evidence page and the rest of the evidence
+    // stay on the branch, linked at the pushed commit (koba#27). The issues the approved spec says it resolves are
+    // closed by merging it.
     const closing = closingLines(specIssues(approvedSpec));
-    let bodyFile = null;
-    if (existsSync(report)) {
-      bodyFile = join(mkdtempSync(join(tmpdir(), 'koba-pr-')), 'body.md');
-      const page = pullRequestBody(readFileSync(report, 'utf8'), {
-        repoUrl: githubRepoUrl(tryGit(dir, ['remote', 'get-url', 'origin'])),
-        sha: tryGit(dir, ['rev-parse', 'HEAD']),
-        evidenceRel: evidenceRel.split('\\').join('/'),
-      });
-      const figures = runSummary(readJson(join(evidenceDir, 'run.json'), null), readJson(join(evidenceDir, 'merge.json'), null));
-      writeFileSync(bodyFile, `${page.trimEnd()}\n${figures ? `\n${figures}` : ''}${closing ? `\n${closing}\n` : ''}`);
-    }
-    const created = run('gh', ['pr', 'create', '--base', config.base_branch, '--head', branch, '--title', `spec ${specId}${title ? `: ${title}` : ''}`,
-      ...(bodyFile ? ['--body-file', bodyFile] : ['--body', `Evidence: ${evidenceRel}${closing ? `\n\n${closing}` : ''}`])]);
-    if (bodyFile) rmSync(dirname(bodyFile), { recursive: true, force: true });
+    const repoUrl = githubRepoUrl(tryGit(dir, ['remote', 'get-url', 'origin']));
+    const sha = tryGit(dir, ['rev-parse', 'HEAD']);
+    const baseSha = tryGit(dir, ['rev-parse', config.base_branch]);
+    const rel = evidenceRel.split('\\').join('/');
+    const reportFile = join(evidenceDir, 'report.md');
+    const followUps = (verdict?.follow_ups ?? []).filter((item) => typeof item === 'string' && item.trim());
+    const summary = pullRequestSummary({
+      report: existsSync(reportFile) ? readFileSync(reportFile, 'utf8') : '',
+      spec: approvedSpec ?? '',
+      result: readJson(join(evidenceDir, 'result.json'), null),
+      verdict,
+      run: readJson(join(evidenceDir, 'run.json'), null),
+      merge: readJson(join(evidenceDir, 'merge.json'), null),
+      followUps: followUps.length,
+      link: (file) => (!existsSync(join(evidenceDir, file)) ? null
+        : repoUrl && sha ? `[${file}](${repoUrl}/blob/${sha}/${rel}/${file})` : `\`${rel}/${file}\``),
+      specLink: !specRel ? null : repoUrl && baseSha ? `[${specRel}](${repoUrl}/blob/${baseSha}/${specRel})` : `\`${specRel}\``,
+      images: (text) => pullRequestBody(text, { repoUrl, sha, evidenceRel: rel }),
+    });
+    const bodyFile = join(mkdtempSync(join(tmpdir(), 'koba-pr-')), 'body.md');
+    writeFileSync(bodyFile, `${summary}${closing ? `\n${closing}\n` : ''}`);
+    const created = run('gh', ['pr', 'create', '--base', config.base_branch, '--head', branch, '--title', `spec ${specId}${title ? `: ${title}` : ''}`, '--body-file', bodyFile]);
+    rmSync(dirname(bodyFile), { recursive: true, force: true });
     if (created.status !== 0) fail(1, `pushed ${branch}, but could not open a pull request.\n${(created.stderr || '').trim()}`);
     url = created.stdout.trim();
 
     // What the verifier noted and the merge does not wait for. Without an issue these stay in a merged pull request.
-    const followUps = (verdict?.follow_ups ?? []).filter((item) => typeof item === 'string' && item.trim());
     if (followUps.length > 0) {
       const issue = openIssue(dir, { ...followUpIssue({ specId, title, items: followUps, pullRequestUrl: url, evidenceRel: evidenceRel.split('\\').join('/') }),
         label: 'koba-follow-up', description: 'Points the verifier noted that did not block the merge' });

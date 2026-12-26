@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { closingLines, githubRepoUrl, globToRegExp, openRecordsNotice, parseRecord, pullRequestBody, recordIssue, runSummary, specHumanChecks, specIssues, stopIssue, verifyNotAlone } from '../plugins/koba/scripts/lib.mjs';
+import { closingLines, githubRepoUrl, globToRegExp, openRecordsNotice, parseRecord, pullRequestBody, pullRequestSummary, markdownSection, decisionLeads, recordIssue, specHumanChecks, specIrreversible, specIssues, stopIssue, verifyNotAlone } from '../plugins/koba/scripts/lib.mjs';
 
 const scripts = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugins', 'koba', 'scripts');
 
@@ -812,19 +812,62 @@ test('merge: the pull request body shows the screenshots of the evidence page, p
   assert.equal(githubRepoUrl('https://dev.azure.com/o/p/_git/r'), null);
 });
 
-test('merge: the body handed to the pull request is the evidence page', () => {
-  const { worktree, git } = makeRemoteProject();
-  write(worktree, '.koba/evidence/002/report.md', '# Evidence\n\n![Top](top.png)\n');
+test('merge: the pull request body holds what a human reads to decide, and links the evidence page', () => {
+  const { dir, worktree, main, git } = makeRemoteProject();
+  write(dir, 'specs/002-approved.md', '---\nid: 002\nstatus: approved\nirreversible: [the shape of the saved list]\nissues: []\nhuman_check: [the leaf on the top screen]\n---\n\n## Purpose\n\nA learner sees a leaf.\n\n## Acceptance criteria\n\n| ID | Criterion | How |\n|---|---|---|\n| AC-1 | a leaf | test |\n\n## Decisions for a human\n\n- Is green the right color?\n');
+  main('commit', '-q', '-am', 'the spec');
+  main('push', '-q', 'origin', 'main');
+  git('merge', '-q', 'main');
+  const report = [
+    '# Evidence: spec 002', '', '- Verification: passed', '',
+    '## Cross-check of acceptance criteria', '', '| ID | Criterion | What was checked | Verdict | Basis |', '|---|---|---|---|---|', '| AC-1 | a leaf | t | met | THE-TABLE-ROW |', '',
+    '## Files touched', '', '- src/app.ts', '',
+    '## Screenshots', '', '![Top](top.png)', '',
+    "## Verifier's findings", '', '- A WEAK-TEST finding', '',
+    '## Things for a human to check', '', '1. The leaf on the top screen, in top.png', '',
+    '## Follow-ups', '', '- None', '',
+  ].join('\n');
+  write(worktree, '.koba/evidence/002/report.md', report);
   git('add', '-A');
   git('commit', '-q', '-m', 'evidence');
-  write(worktree, '.koba/evidence/002/verdict.json', JSON.stringify({ spec: '002', verdict: 'pass', head: git('rev-parse', 'HEAD').trim() }));
+  write(worktree, '.koba/evidence/002/verdict.json', JSON.stringify({ spec: '002', verdict: 'pass', head: git('rev-parse', 'HEAD').trim(), follow_ups: ['AC-1: weak'] }));
   const gh = fakeGh();
   const r = node('merge.mjs', worktree, ['002'], { env: gh.env });
   assert.equal(r.status, 3, r.stdout + r.stderr);
   const create = gh.calls().find((c) => c.startsWith('pr create'));
   const bodyFile = /--body-file (\S+)/.exec(create)?.[1];
   assert.ok(bodyFile && !existsSync(bodyFile), 'the body file is not left in the temporary folder');
-  assert.match(gh.bodyOf(create), /!\[Top\]\(top\.png\)/, 'the test remote is not GitHub, so the page is unchanged');
+  const body = gh.bodyOf(create);
+  assert.match(body, /^## What changes\n\nA learner sees a leaf\.\n\nSpec: `specs\/002-approved\.md`\n\n## For a human to check\n\n1\. The leaf on the top screen, in top\.png\n/);
+  assert.match(body, /## Decisions for a human\n\n- Is green the right color\?\n\nIn full, with the reasons: "Decisions for a human" in `specs\/002-approved\.md`\.\n/);
+  assert.match(body, /## Hard to undo\n\n- the shape of the saved list\n/);
+  assert.match(body, /## Screenshots\n\n!\[Top\]\(top\.png\)\n/, 'the test remote is not GitHub, so the image is left as it is');
+  assert.match(body, /- Machine verification: passed; verifier: pass\n- Merge: waits for a human \(the spec leaves a point for a human to look at\)\n/);
+  assert.match(body, /- Follow-ups: 1, opened as an issue/);
+  assert.match(body, /- Evidence: `\.koba\/evidence\/002\/report\.md` \(the cross-check of each criterion[^)]*\), `\.koba\/evidence\/002\/verify\.log`, `\.koba\/evidence\/002\/result\.json`, `\.koba\/evidence\/002\/merge\.json`\n$/);
+  // The details stay in the evidence page on the branch, not in the body.
+  for (const detail of ['THE-TABLE-ROW', 'WEAK-TEST', 'src/app.ts', 'Acceptance criteria', 'AC-1 | a leaf']) assert.ok(!body.includes(detail), detail);
+});
+
+test('merge: the pull request summary, piece by piece', () => {
+  assert.equal(markdownSection('# T\n\n## Purpose\n\nOne.\n\n### Sub\n\nTwo.\n\n## Next\n\nNo.', 'purpose'), 'One.\n\n### Sub\n\nTwo.');
+  assert.equal(markdownSection('## Other\n\nx', 'Purpose'), '');
+  assert.deepEqual(specIrreversible('---\nirreversible: [a, "b, c"]\n---\n'), ['a', 'b, c']);
+  assert.deepEqual(specIrreversible('---\nid: 1\n---\n'), []);
+  assert.deepEqual(decisionLeads('- **Green** for the leaf (assistant\'s choice).\n  more\n- Is it 10? It says so. More.\n* One line\n'), ['Green', 'Is it 10?', 'One line']);
+
+  // Without an evidence page, the points come from human_check, and links to GitHub are pinned to the commit.
+  const body = pullRequestSummary({
+    spec: '---\nid: 1\n---\n\n## Purpose\n\nNone\n\n## Decisions for a human\n\nNone\n',
+    merge: { decision: 'waiting', waiting_for: 'approval of a hard-to-undo change', human_check: ['the leaf'], risk: { reasons: [{ path: 'package.json', rule: 'package.json' }] } },
+    run: { total_cost_usd: 1.155, num_turns: 14, wall_ms: 574853, koba: { version: '0.9.0' }, permission_denials: [{ tool_name: 'Bash', tool_input: { command: 'B=$(git merge-base origin/main HEAD);\n git diff `x` $B' } }] },
+    link: (f) => (f === 'report.md' ? null : `[${f}](https://github.com/o/r/blob/abc/e/${f})`),
+  });
+  assert.match(body, /^## For a human to check\n\n- the leaf\n\n## Hard to undo\n\n- `package\.json` \(package\.json\)\n\n## Verification\n\n- Merge: waits for a human \(approval of a hard-to-undo change\)\n/);
+  assert.match(body, /- Run: \$1\.16, 14 turns, 10 min, koba v0\.9\.0\n- Permission denials: 1\n  - Bash: `B=\$\(git merge-base origin\/main HEAD\); git diff 'x' \$B`\n/);
+  assert.match(body, /- Evidence: \[verify\.log\]\(https:\/\/github\.com\/o\/r\/blob\/abc\/e\/verify\.log\), /);
+  assert.doesNotMatch(body, /What changes|Decisions for a human|Screenshots/, 'a section that says None is left out');
+  assert.match(pullRequestSummary({ merge: { decision: 'merged', by: 'auto', human_check: [] } }), /For a human to check\n\nNothing: the spec leaves no point/);
 });
 
 test('merge: the pull request closes the issues the approved spec names, each with its own keyword', () => {
@@ -897,25 +940,6 @@ test('verify: says that it started, on the screen and in the result file, before
   assert.deepEqual([atStart.spec, atStart.ok, atStart.stage], ['002', false, 'starting']);
   const end = readJson(dir, '.koba/evidence/002/result.json');
   assert.deepEqual([end.ok, end.stage], [true, 'finished']);
-});
-
-test('merge: the pull request body ends with the figures of the run and how it is merged', () => {
-  const { worktree, git } = makeRemoteProject();
-  write(worktree, '.koba/evidence/002/report.md', '# Evidence\n');
-  write(worktree, '.koba/evidence/002/run.json', JSON.stringify({ total_cost_usd: 1.155, num_turns: 14, wall_ms: 574853, koba: { version: '0.9.0' },
-    permission_denials: [{ tool_name: 'Bash', tool_input: { command: 'B=$(git merge-base origin/main HEAD);\n git diff `x` $B' } }] }));
-  git('add', '-A');
-  git('commit', '-q', '-m', 'evidence');
-  write(worktree, '.koba/evidence/002/verdict.json', JSON.stringify({ spec: '002', verdict: 'pass', head: git('rev-parse', 'HEAD').trim() }));
-  const gh = fakeGh();
-  assert.equal(node('merge.mjs', worktree, ['002'], { env: gh.env }).status, 3);
-  const body = gh.bodyOf(gh.calls().find((c) => c.startsWith('pr create')));
-  assert.match(body, /^# Evidence\n\n## Run\n/);
-  assert.match(body, /- Cost and time: \$1\.16, 14 turns, 10 min, koba v0\.9\.0/);
-  assert.match(body, /- Permission denials: 1\n  - Bash: `B=\$\(git merge-base origin\/main HEAD\); git diff 'x' \$B`/);
-  assert.match(body, /- Merge: waits for a human \(auto-merge is off\)/);
-  assert.equal(runSummary(null, null), '');
-  assert.match(runSummary(null, { decision: 'waiting', waiting_for: 'the spec leaves a point for a human to look at', human_check: ['the leaf'] }), /look at\)\n  - the leaf\n$/);
 });
 
 test('merge: what the factory merges by itself is labeled, and the verifier\'s follow-ups become one issue', () => {

@@ -434,33 +434,114 @@ export function redactHome(text, home) {
   return homeForms(home).reduce((kept, form) => kept.split(form).join('~'), String(text));
 }
 
-// The figures of a run, for the pull request body. The owner reads the pull request, not the terminal.
-export function runSummary(run, merge) {
-  if (!run && !merge) return '';
-  const lines = ['## Run', ''];
-  if (run) {
-    const parts = [];
-    if (typeof run.total_cost_usd === 'number') parts.push(`$${run.total_cost_usd.toFixed(2)}`);
-    if (typeof run.num_turns === 'number') parts.push(`${run.num_turns} turns`);
-    if (typeof run.wall_ms === 'number') parts.push(`${Math.max(1, Math.round(run.wall_ms / 60000))} min`);
-    if (run.koba?.version) parts.push(`koba v${run.koba.version}`);
-    if (parts.length > 0) lines.push(`- Cost and time: ${parts.join(', ')}`);
-    const denials = Array.isArray(run.permission_denials) ? run.permission_denials : [];
-    lines.push(`- Permission denials: ${denials.length}`);
-    for (const d of denials.slice(0, 10)) {
-      const what = String(d.tool_input?.command ?? d.tool_input?.file_path ?? d.command ?? '').replace(/\s+/g, ' ').replaceAll('`', "'").slice(0, 160);
-      lines.push(`  - ${d.tool_name ?? 'tool'}${what ? `: \`${what}\`` : ''}`);
-    }
+// The text under a `## heading` of a Markdown page, up to the next heading of that level or higher, trimmed; '' when
+// the page has no such heading. The heading is matched without regard to case.
+export function markdownSection(text, heading) {
+  const lines = String(text || '').split('\n');
+  const want = heading.trim().toLowerCase();
+  const start = lines.findIndex((line) => /^##\s/.test(line) && line.replace(/^##\s+/, '').trim().toLowerCase() === want);
+  if (start === -1) return '';
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^#{1,2}\s/.test(line));
+  return (end === -1 ? rest : rest.slice(0, end)).join('\n').trim();
+}
+
+// A section that says there is nothing in it ("None", "- None.", "None (the spec asks for no screenshot)").
+function saysNone(section) {
+  return /^(?:[-*]\s*)?(?:none|n\/a|nothing)\b[^\n]*$/i.test(section.trim()) || section.trim() === '';
+}
+
+// What a spec lists as hard to undo (`irreversible` in its front matter).
+export function specIrreversible(specText) {
+  const head = /^---\n([\s\S]*?)\n---/.exec(String(specText || ''))?.[1] ?? '';
+  return splitList(frontMatterList(head, 'irreversible') ?? '').map(unquote).filter(Boolean);
+}
+
+// The body of the pull request of a spec: only what a human has to read to decide the merge (koba#27). The evidence
+// page used to be the whole body, and the points for the owner were lost under the cross-check table and the
+// verifier's findings. Those stay in the evidence files on the branch, and the body links to them. Nothing is dropped:
+// each part here is copied from a file, and each file not copied is linked.
+//   report  the evidence page (report.md)         spec    the approved spec, from the base branch
+//   result  result.json, verdict  verdict.json, run  run.json, merge  merge.json
+//   link    (file) => a link to a file in the evidence folder at the pushed commit, or null when there is none
+//   specLink  a link to the approved spec        images  (text) => the text with its screenshots made visible
+export function pullRequestSummary({ report = '', spec = '', result = null, verdict = null, run = null, merge = null, link = (f) => `\`${f}\``, specLink = null, images = (t) => t, followUps = 0 }) {
+  const out = [];
+  // The first paragraph of the spec's purpose; the spec itself is linked. The owner read all of it at approval.
+  const purpose = markdownSection(spec, 'Purpose').split(/\n\s*\n/)[0].trim();
+  if ((purpose && !saysNone(purpose)) || specLink) out.push('## What changes', '', ...(purpose && !saysNone(purpose) ? [purpose, ''] : []), ...(specLink ? [`Spec: ${specLink}`, ''] : []));
+
+  // The points for a human's eye. The evidence page starts them with the spec's human_check; without a page, the list.
+  const look = markdownSection(report, 'Things for a human to check');
+  const checks = merge?.human_check ?? [];
+  out.push('## For a human to check', '');
+  if (look && !saysNone(look)) out.push(images(look), '');
+  else if (checks.length > 0) out.push(...checks.map((c) => `- ${c}`), '');
+  else out.push('Nothing: the spec leaves no point for a human to look at.', '');
+
+  // The decisions the spec leaves to the owner, one line each (its lead: the words in bold, or its first sentence).
+  // The owner read them in full at the approval; the spec is linked for the reasons.
+  const decisions = markdownSection(spec, 'Decisions for a human');
+  if (decisions && !saysNone(decisions)) {
+    const leads = decisionLeads(decisions);
+    out.push('## Decisions for a human', '', ...(leads.length > 0 ? leads.map((l) => `- ${l}`) : [decisions]), '',
+      ...(specLink && leads.length > 0 ? [`In full, with the reasons: "Decisions for a human" in ${specLink}.`, ''] : []));
   }
+  const hard = [...specIrreversible(spec).map((i) => `- ${i}`), ...(merge?.risk?.reasons ?? []).map((r) => `- \`${r.path}\` (${r.rule})`)];
+  if (hard.length > 0) out.push('## Hard to undo', '', ...hard, '');
+
+  const shots = markdownSection(report, 'Screenshots');
+  if (shots && !saysNone(shots) && /!\[[^\]]*\]\(/.test(shots)) out.push('## Screenshots', '', images(shots), '');
+
+  // The verification, as figures and links. The cross-check of each criterion, the files touched and the verifier's
+  // findings are on the evidence page.
+  out.push('## Verification', '');
+  const verified = result ? (result.ok ? 'passed' : 'failed') : null;
+  const said = verdict?.verdict ?? null;
+  if (verified || said) out.push(`- ${[verified && `Machine verification: ${verified}`, said && `verifier: ${said}`].filter(Boolean).join('; ')}`);
   if (merge) {
     const how = merge.decision === 'merged' && merge.by === 'auto' ? 'by the factory, once the required checks pass (no hard-to-undo change, and the spec leaves nothing for a human to look at)'
       : merge.decision === 'waiting' ? `waits for a human (${merge.waiting_for})`
       : merge.decision;
-    lines.push(`- Merge: ${how}`);
-    for (const r of merge.risk?.reasons ?? []) lines.push(`  - \`${r.path}\` (${r.rule})`);
-    for (const c of merge.human_check ?? []) lines.push(`  - ${c}`);
+    out.push(`- Merge: ${how}`);
   }
-  return `${lines.join('\n')}\n`;
+  out.push(...runLines(run));
+  if (followUps > 0) out.push(`- Follow-ups: ${followUps}, opened as an issue (they do not block the merge)`);
+  const page = link('report.md');
+  const others = ['verify.log', 'result.json', 'run.json', 'merge.json'].map(link).filter(Boolean);
+  if (page || others.length > 0) {
+    out.push(`- Evidence: ${[page && `${page} (the cross-check of each criterion, the files touched, the verifier's findings)`, ...others].filter(Boolean).join(', ')}`);
+  }
+  return `${out.join('\n').trimEnd()}\n`;
+}
+
+// The lead of each top-level item of a list: the words in bold at its start, or else its first sentence, cut at 200
+// characters.
+export function decisionLeads(section) {
+  return String(section).split('\n').filter((line) => /^[-*]\s+/.test(line)).map((line) => {
+    const text = line.replace(/^[-*]\s+/, '').trim();
+    const bold = /^\*\*(.+?)\*\*/.exec(text)?.[1];
+    const lead = bold ?? (/^(.+?[.?!。？！])(?:\s|$)/.exec(text)?.[1] ?? text);
+    return lead.length > 200 ? `${lead.slice(0, 199)}…` : lead;
+  });
+}
+
+function runLines(run) {
+  if (!run) return [];
+  const lines = [];
+  const parts = [];
+  if (typeof run.total_cost_usd === 'number') parts.push(`$${run.total_cost_usd.toFixed(2)}`);
+  if (typeof run.num_turns === 'number') parts.push(`${run.num_turns} turns`);
+  if (typeof run.wall_ms === 'number') parts.push(`${Math.max(1, Math.round(run.wall_ms / 60000))} min`);
+  if (run.koba?.version) parts.push(`koba v${run.koba.version}`);
+  if (parts.length > 0) lines.push(`- Run: ${parts.join(', ')}`);
+  const denials = Array.isArray(run.permission_denials) ? run.permission_denials : [];
+  lines.push(`- Permission denials: ${denials.length}`);
+  for (const d of denials.slice(0, 10)) {
+    const what = String(d.tool_input?.command ?? d.tool_input?.file_path ?? d.command ?? '').replace(/\s+/g, ' ').replaceAll('`', "'").slice(0, 160);
+    lines.push(`  - ${d.tool_name ?? 'tool'}${what ? `: \`${what}\`` : ''}`);
+  }
+  return lines;
 }
 
 // The issue that tells the owner a run stopped. A stop used to be visible only in the terminal and in the worktree

@@ -2,6 +2,15 @@
 
 Each entry names the record it came from (its ID: an issue labeled `koba-record` in the app's repository, or before v0.11.0 a file in the app's `.koba/log/`).
 
+## v0.12.0 (2026-12-26)
+
+The pull request of a spec holds only what a human reads to decide the merge (koba#27, asked for by the owner: the evidence page was the whole body, and the points for the owner were lost under the cross-check table and the verifier's findings). Content is kept; its place changes.
+
+- `koba-merge` builds the body from the files (`pullRequestSummary` in `lib.mjs`): what changes (the first paragraph of the spec's purpose, and a link to the approved spec), "For a human to check" (the section of the evidence page, or the spec's `human_check`), "Decisions for a human" (the lead of each item of the approved spec, one line each, with a link for the reasons), "Hard to undo" (the spec's `irreversible` and the paths that need approval), the screenshots, and "Verification" (the results, how it is merged, the run's figures and permission denials, the number of follow-ups). A section that says "None" is left out
+- The cross-check of each criterion, the files touched and the verifier's findings stay on the evidence page (`report.md`); the body links it and the other evidence files (`verify.log`, `result.json`, `run.json`, `merge.json`) at the pushed commit. The `human_check` items are no longer listed a second time under the merge line. Seen on kotonoha spec 146 (kotonoha#618): the body would go from about 6,400 to about 2,300 characters
+- The spec template puts "Decisions for a human" right after the purpose, and the spec skill asks for each decision to start with its point in bold, which is the line the pull request shows. The verify skill says that the pull request copies "Things for a human to check" and "Screenshots" by their headings
+- Not changed: the evidence page's format and what the verifier writes; the gate's conditions
+
 ## v0.11.0 (2026-12-14)
 
 What belongs to koba stops producing changes in the app's git repository ([ADR 0002](docs/adr/0002-koba-things-stay-out-of-the-app-history.md)). Asked for by the owner; no record.
