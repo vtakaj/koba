@@ -124,7 +124,7 @@ The gate has two halves.
 6. It contains no hard-to-undo change (`human_review_paths` in `.koba/config.json`)
 7. The spec leaves nothing for a human to look at (`human_check` in the spec's front matter is an empty list, read from the base branch)
 
-If 1 to 5 are not met, it stops. Otherwise it marks the spec `done` on the work branch, pushes the branch, and opens a pull request whose body holds the points to decide and links the evidence page. If 6 or 7 applies, or auto-merge is off, the pull request waits for a human. Otherwise `koba-merge` asks the remote to merge it automatically once the checks pass, and labels it `merged-by-koba`.
+If 1 to 5 are not met, it stops. Otherwise it removes from the tree the bulky evidence of the specs already merged (see "The size of the evidence" below), marks the spec `done` on the work branch, pushes the branch, and opens a pull request whose body holds the points to decide and links the evidence page. If 6 or 7 applies, or auto-merge is off, the pull request waits for a human. Otherwise `koba-merge` asks the remote to merge it automatically once the checks pass, and labels it `merged-by-koba`.
 
 `human_check` is how the factory knows that a change shows something a test cannot judge: the look of a screen, a wording. The author of the spec lists those points; the owner approves the list with the spec. An empty list says "the machine checks are enough", and a spec without the field waits for a human.
 
@@ -164,6 +164,13 @@ koba-spec-check 015
 ```
 
 Auto-merge (`auto_merge`) starts off. `would_auto` in `merge.json` keeps "would it have passed if it had been on", so compare it with the number of items a human rejected to decide when to turn it on. Turning it on is a change to `.koba/config.json`, which only a human makes.
+
+**The size of the evidence** ([design 0002](docs/design/0002-evidence-size.md)). The evidence of a spec stays in git, because the remote gate reads it from the branch. Once a spec is `done` on the base branch, only the files decisions are made from stay in the tree: `report.md`, `verdict.json`, `result.json`, `merge.json`, `run.json`, `run.md`. The rest (screenshots, test outputs) is removed by `koba-merge` on the next work branch, in a commit of its own (`Prune the evidence of merged specs`); `prune_evidence: false` in `.koba/config.json` turns this off. The history keeps the files, so an old pull request still shows its screenshots, and a full clone does not get smaller. For the evidence an app gathered before, run `koba-prune` on a branch of its own and open a pull request (`--dry-run` lists the files):
+
+```bash
+git switch -c chore/prune-evidence origin/main
+koba-prune
+```
 
 ## What the mechanisms protect
 

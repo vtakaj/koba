@@ -2,6 +2,15 @@
 
 Each entry names the record it came from (its ID: an issue labeled `koba-record` in the app's repository, or before v0.11.0 a file in the app's `.koba/log/`).
 
+## v0.13.0 (2026-12-26)
+
+The evidence of merged specs stops piling up in the app's tree (koba#26, asked for by the owner: in kotonoha, `.koba/evidence/` was 53 MB in 1,325 files, 49 MB of it screenshots of specs merged long ago). [Design 0002](docs/design/0002-evidence-size.md). History is not rewritten.
+
+- `koba-merge`, once the conditions are met, removes from the tree the evidence files of the specs that are `done` on the base branch, apart from the files decisions are made from (`report.md`, `verdict.json`, `result.json`, `merge.json`, `run.json`, `run.md`), and commits that on the work branch as its own commit. The spec of the branch, specs not done and folders with no spec are left alone. Removing them is a change the gate already allows (`.koba/evidence/**` is in `verify_exempt` by default). A failure is printed and does not stop the merge. `prune_evidence: false` in `.koba/config.json` turns it off
+- New command `koba-prune [--dry-run]`: the same removal, on a branch of its own, for the evidence gathered before. It refuses to run on the base branch and does not push. On kotonoha's main, `--dry-run` lists 435 files, 49.3 MB (not run for real)
+- What does not change: the gate's conditions, and what it reads. An old pull request's screenshots still show, because they point at its own commit. A full clone stays the same size (the history keeps the files); the checkout and CI's checkout get smaller
+- Not adopted: evidence in CI artifacts or ignored by git (the gate reads it from the branch, and a pull request cannot show an artifact as an image), and a check on the size of a screenshot (three files of one app; how screenshots are taken is in the app's `verify.sh`)
+
 ## v0.12.0 (2026-12-26)
 
 The pull request of a spec holds only what a human reads to decide the merge (koba#27, asked for by the owner: the evidence page was the whole body, and the points for the owner were lost under the cross-check table and the verifier's findings). Content is kept; its place changes.
