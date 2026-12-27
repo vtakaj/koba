@@ -1494,6 +1494,46 @@ test('run: evidence of merged specs that an earlier run pruned on the work branc
   assert.doesNotMatch(node('run.mjs', dir, ['002', '--dry-run']).stdout, /brought back/, 'nothing to bring back the second time');
 });
 
+test('run: after a finished run, a change on the branch that is no longer the work item patch stops the preflight (koba#42)', () => {
+  const dir = makeProject();
+  const main = gitIn(dir);
+  write(dir, 'src/app.ts', 'export const a = 0;\n');
+  main('add', '-A');
+  main('commit', '-q', '-m', 'app');
+  write(dir, 'src/app.ts', 'export const a = 1;\n');
+  write(dir, 'work-items/002-approved.patch', main('diff', '--', 'src/app.ts'));
+  main('checkout', '-q', '--', 'src/app.ts');
+  main('add', '-A');
+  main('commit', '-q', '-m', 'work item 002');
+  assert.equal(node('run.mjs', dir, ['002', '--dry-run']).status, 0);
+  const worktree = join(dirname(dir), `${basename(dir)}.koba`, '002');
+  const git = gitIn(worktree);
+  git('apply', 'work-items/002-approved.patch');
+  write(worktree, 'specs/002-approved.md', readFileSync(join(worktree, 'specs/002-approved.md'), 'utf8').replace('status: approved', 'status: done'));
+  git('commit', '-q', '-am', 'spec 002, marked done');
+  assert.equal(node('run.mjs', dir, ['002', '--dry-run']).status, 0, 'the change is the patch');
+  // That run reopened the spec; it finishes again, and a fix is made by hand after it.
+  write(worktree, 'specs/002-approved.md', readFileSync(join(worktree, 'specs/002-approved.md'), 'utf8').replace('status: approved', 'status: done'));
+  write(worktree, 'src/app.ts', 'export const a = 1; // fixed by hand\n');
+  git('commit', '-q', '-am', 'finished again, then a fix after the run');
+  const stopped = node('run.mjs', dir, ['002', '--dry-run']);
+  assert.equal(stopped.status, 2, stopped.stdout + stopped.stderr);
+  assert.match(stopped.stderr, /an earlier run of spec 002 finished, and the change on koba\/002-approved is no longer work-items\/002-approved\.patch/);
+  // The patch amended on main to hold the fix: the run goes on.
+  write(dir, 'src/app.ts', 'export const a = 1; // fixed by hand\n');
+  write(dir, 'work-items/002-approved.patch', main('diff', '--', 'src/app.ts'));
+  main('checkout', '-q', '--', 'src/app.ts');
+  main('commit', '-q', '-am', 'take the fix into the patch of 002');
+  const r = node('run.mjs', dir, ['002', '--dry-run']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  // A run that stopped half way (not marked done; the last run reopened the spec) is not checked: its change is not the
+  // whole patch yet.
+  assert.match(readFileSync(join(worktree, 'specs/002-approved.md'), 'utf8'), /^status: approved/m);
+  write(worktree, 'src/app.ts', 'export const a = 2;\n');
+  git('commit', '-q', '-am', 'half way');
+  assert.equal(node('run.mjs', dir, ['002', '--dry-run']).status, 0);
+});
+
 test('follow-ups: a draft work item gathers the open points of the follow-up issues, with the issues the spec closes (koba#20)', () => {
   assert.deepEqual(openFollowUpItems('Intro\n\n- [ ] one point\n- [x] done point\n  - [ ] nested point\n- plain line\n'), ['one point', 'nested point']);
   const dir = makeProject();
