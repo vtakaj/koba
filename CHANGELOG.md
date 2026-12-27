@@ -2,6 +2,11 @@
 
 Each entry names the record it came from (its ID: an issue labeled `koba-record` in the app's repository, or before v0.11.0 a file in the app's `.koba/log/`).
 
+## v0.21.0 (2026-12-27)
+
+- `koba-run` brings back, before the agent starts, the evidence of other specs that the work branch deleted compared with the base branch (koba#42, seen on kotonoha#728: spec 172 ran a second time after a human fix, and its verifier rejected it because the clean-up of merged evidence that the first run's `koba-merge` had committed on the branch deleted spec 171's files, outside spec 172's scope). The files come back from the base branch in one commit, "Bring back the evidence of merged specs pruned on an earlier run"; the spec's own evidence is not touched, and `koba-merge` prunes again at the end. `--dry-run` does it too. With tests; not yet seen in a run
+- The verifier reports a test added or changed that takes more than 40% of the runner's time limit for one test here (koba#42, seen on kotonoha#719 and kotonoha#726, records kotonoha#722: a test of spec 171 and one of spec 172 took about 1.8 s on the Mac and went past jest's 5 s default on the CI runner, after the run had passed; each needed a human fix, a spec amended on main and a second run). What confirms it: implementation pull requests whose `koba / verify` fails on a test's time limit (0 is the target)
+
 ## v0.20.0 (2026-12-27)
 
 - The implement skill writes, before the cross-check, the evidence files that the spec names as holding the output of a criterion or a check (koba#40, seen on kotonoha#679, kotonoha#691 and kotonoha#696: specs 161, 164 and 165 named `ac2.txt`, `ac4.txt` or `e2e.txt`, the prototype had written them in its own worktree, and the run left them out, so the verifier ran the commands again or noted the gap). Each file is written from its command on the committed code; a command that cannot run here leaves a file with one line saying why. The steps after it are renumbered (the cross-check is step 8, the evidence commit step 10)
