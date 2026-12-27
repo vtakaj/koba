@@ -21,6 +21,7 @@ For each acceptance criterion, check the following.
    - It is skipped, or only runs conditionally
 3. Whether `verify.log` has a record that the test ran and passed.
    - For a criterion that compares a test count with the count before the change (on the merge base), read `baseline.txt` in the evidence folder: `koba-run` keeps there the summary of the verification it ran on the untouched branch (jest's `Tests:` line and the last lines of the output). Without that file the count before the change cannot be verified.
+   - For a criterion whose "How to verify" names a file under the evidence folder to hold its output (for example `ac2.txt`, `ac4.txt`, `e2e.txt`): whether that file is there and holds that output. A missing file is a finding even when you can run the command yourself and it passes: say which file is missing (koba#40).
 4. For a criterion about the screen, whether a screenshot is in the evidence folder and shows what the criterion says (read the image to check).
 5. Whether each concrete value the criterion names (a word, a count, a time) agrees with the example input it names and with the spec's changes. When the criterion's literal value differs from what the test checks, it is not "met" on the test alone, even when the test follows the changes: report the mismatch under "Things for a human to check", and say which one the test follows (kotonoha#230: a criterion named `the` as the fourth word of a phrase whose fourth word is `leave`, and was marked met without a word).
 

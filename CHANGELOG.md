@@ -2,6 +2,11 @@
 
 Each entry names the record it came from (its ID: an issue labeled `koba-record` in the app's repository, or before v0.11.0 a file in the app's `.koba/log/`).
 
+## v0.20.0 (2026-12-27)
+
+- The implement skill writes, before the cross-check, the evidence files that the spec names as holding the output of a criterion or a check (koba#40, seen on kotonoha#679, kotonoha#691 and kotonoha#696: specs 161, 164 and 165 named `ac2.txt`, `ac4.txt` or `e2e.txt`, the prototype had written them in its own worktree, and the run left them out, so the verifier ran the commands again or noted the gap). Each file is written from its command on the committed code; a command that cannot run here leaves a file with one line saying why. The steps after it are renumbered (the cross-check is step 8, the evidence commit step 10)
+- The verifier reports a missing evidence file that a criterion names as a finding, even when it can run the command itself. What confirms it: runs whose verifier notes a missing named file (0 is the target)
+
 ## v0.19.0 (2026-12-27)
 
 - `koba-run` keeps the summary of the baseline verification it runs on the untouched branch as `.koba/evidence/<id>/baseline.txt` (koba#38, seen on kotonoha#654: specs compare the test count after the change with the count on the merge base, e.g. spec 155 AC-5, and the evidence kept no record of the baseline, so the verifier could confirm the count only indirectly). The file holds the base branch and commit, the exit code, the test summary lines found anywhere in the output (jest's `Tests:` and `Test Suites:`, vitest's `Test Files`), and the last 20 lines; it is written before the agent starts, so the verifier reads it during the run, and committed with the run's evidence. Not written by `--dry-run`, which leaves the worktree clean, nor on a rerun, where the branch is no longer untouched (the earlier run's file stays). The verifier's definition says to read it for a criterion that compares test counts. With tests; not yet seen in a run

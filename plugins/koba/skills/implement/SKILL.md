@@ -27,19 +27,20 @@ No human is present. Do not ask for confirmation: either go through to the end, 
    Spec: specs/NNN-short-name.md
    ```
 
-   The message is exactly this shape. Before the first commit, read what the project's and the user's CLAUDE.md say about commit messages (for example, whether to add `Co-Authored-By` or "Generated with" lines) and follow it from the first commit on, so that no commit has to be amended afterwards. This applies to every commit you make in this run, including the evidence commit in step 9.
+   The message is exactly this shape. Before the first commit, read what the project's and the user's CLAUDE.md say about commit messages (for example, whether to add `Co-Authored-By` or "Generated with" lines) and follow it from the first commit on, so that no commit has to be amended afterwards. This applies to every commit you make in this run, including the evidence commit in step 10.
 
 ## Cross-check and evidence
 
-7. Following the steps of `/koba:verify NNN`, have the verifier do the cross-check, and create the evidence page (`report.md`) and the verdict (`verdict.json`).
-8. If the verifier rejects, pass its findings to the implementer and go back to 4 (the count is cumulative).
+7. Before the cross-check, list the files under `.koba/evidence/NNN/` that the spec names as holding the output of a criterion or a check (for example `ac2.txt`, `ac4.txt`, `e2e.txt`). For each one, run the command the spec gives for it on the committed code and write its output to that file. A file written by an earlier prototype is not there: the evidence folder of the run starts empty apart from `baseline.txt`. When a command cannot be run here, write the file with one line that says so and why, and tell the verifier (koba#40: three kotonoha runs in a row left `ac2.txt`, `ac4.txt` or `e2e.txt` out, and the verifier had to run them again or note the gap).
+8. Following the steps of `/koba:verify NNN`, have the verifier do the cross-check, and create the evidence page (`report.md`) and the verdict (`verdict.json`).
+9. If the verifier rejects, pass its findings to the implementer and go back to 4 (the count is cumulative).
 
 ## Merge gate
 
-9. Commit the evidence page and the verdict (name the folder: `git add .koba/evidence/NNN`).
-10. Do not push, open a PR, or run `koba-merge` yourself. `koba-run` does all three after you finish, outside the sandbox: they need a browser, the keychain, and SSH keys, which you do not have here. If you were not started by `koba-run`, tell the human to run `koba-merge NNN` on this branch.
-11. Finally, report the following briefly: the verification result, the verifier's verdict, the path of the evidence page, things for a human to check, and the number of records written.
-12. If records were written in this run, add a draft retro to the report, under the heading "Draft retro": for each record, follow steps 3 to 5 of `/koba:retro` (the proposed change, the koba file it would touch, the number that would confirm it). The human reads it together with the pull request. It is a draft: do not change koba, and leave the records as they are.
+10. Commit the evidence page and the verdict (name the folder: `git add .koba/evidence/NNN`).
+11. Do not push, open a PR, or run `koba-merge` yourself. `koba-run` does all three after you finish, outside the sandbox: they need a browser, the keychain, and SSH keys, which you do not have here. If you were not started by `koba-run`, tell the human to run `koba-merge NNN` on this branch.
+12. Finally, report the following briefly: the verification result, the verifier's verdict, the path of the evidence page, things for a human to check, and the number of records written.
+13. If records were written in this run, add a draft retro to the report, under the heading "Draft retro": for each record, follow steps 3 to 5 of `/koba:retro` (the proposed change, the koba file it would touch, the number that would confirm it). The human reads it together with the pull request. It is a draft: do not change koba, and leave the records as they are.
 
 ## When you cannot proceed
 
