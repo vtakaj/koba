@@ -25,7 +25,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PLUGIN_ROOT, RECORD_DESCRIPTION, RECORD_LABEL, askVerifier, baselineSummary, conflictsAnswer, fileRecords, git, kobaVersion, loadConfig, localRecords, openIssue, openRecordIssues, openRecordsNotice, patchDependencyFiles, redactHome, specsMergedSince, stopIssue, syncWithRemote, tryGit, writeJson } from './lib.mjs';
+import { PLUGIN_ROOT, restorePrunedEvidence, RECORD_DESCRIPTION, RECORD_LABEL, askVerifier, baselineSummary, conflictsAnswer, fileRecords, git, kobaVersion, loadConfig, localRecords, openIssue, openRecordIssues, openRecordsNotice, patchDependencyFiles, redactHome, specsMergedSince, stopIssue, syncWithRemote, tryGit, writeJson } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -179,6 +179,11 @@ if (behind > 0) {
   }
   console.log(`koba-run: ${what}: brought ${config.base_branch} into ${branch}.`);
 }
+
+// A clean-up of merged evidence that an earlier run's koba-merge committed on this branch would read, to the verifier of
+// this run, as changes outside the spec (koba#42, kotonoha#728). It is brought back first; koba-merge prunes again.
+const restored = restorePrunedEvidence(worktree, config.base_branch, specId);
+if (restored) console.log(`koba-run: brought back ${restored.length} evidence file${restored.length === 1 ? '' : 's'} of merged specs that an earlier run pruned on ${branch}; koba-merge prunes them again.`);
 
 // Specs merged after this one was approved: it was checked as a draft against the base branch of that time, not
 // against them. Spec 033 of kotonoha ran again after spec 034 was merged, their criteria could not both be met, and

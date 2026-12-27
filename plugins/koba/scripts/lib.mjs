@@ -779,6 +779,29 @@ export function pruneEvidence(dir, base, except = null, message = 'Prune the evi
   return { files, bytes };
 }
 
+// The evidence of other specs that this work branch deleted, compared with the base branch: what a clean-up of merged
+// evidence (`pruneEvidence`, run by koba-merge on the branch) left on it. On a second run of the spec, after a human fix
+// or an amended spec, the verifier counts those deletions as changes outside the spec (kotonoha#728, koba#42), so the
+// run brings them back in one commit before the agent starts; koba-merge prunes them again at the end. The spec's own
+// evidence is not touched. Returns the files brought back, or null when there were none or the commit failed.
+export function restorePrunedEvidence(dir, base, specId) {
+  const from = tryGit(dir, ['merge-base', base, 'HEAD']);
+  if (from === null) return null;
+  const deleted = (tryGit(dir, ['diff', '--name-only', '--no-renames', '--diff-filter=D', '-z', from, 'HEAD', '--', '.koba/evidence']) ?? '')
+    .split('\0').filter(Boolean)
+    .filter((path) => { const m = /^\.koba\/evidence\/([^/]+)\//.exec(path); return m && m[1] !== specId; })
+    .filter((path) => tryGit(dir, ['cat-file', '-e', `${base}:${path}`]) !== null);
+  if (deleted.length === 0) return null;
+  const batches = [];
+  for (let i = 0; i < deleted.length; i += 200) batches.push(deleted.slice(i, i + 200));
+  for (const batch of batches) if (tryGit(dir, ['checkout', base, '--', ...batch]) === null) return null;
+  if (tryGit(dir, ['commit', '-q', '-m', 'Bring back the evidence of merged specs pruned on an earlier run', '--', ...deleted]) === null) {
+    for (const batch of batches) { tryGit(dir, ['reset', '-q', 'HEAD', '--', ...batch]); tryGit(dir, ['checkout', 'HEAD', '--', ...batch]); }
+    return null;
+  }
+  return deleted;
+}
+
 export function megabytes(bytes) {
   return `${(bytes / 1048576).toFixed(1)} MB`;
 }

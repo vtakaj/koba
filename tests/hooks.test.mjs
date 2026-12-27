@@ -1473,6 +1473,27 @@ test('merge: the work branch also drops the bulky evidence of merged specs, unle
   }
 });
 
+test('run: evidence of merged specs that an earlier run pruned on the work branch is brought back before the agent starts (koba#42)', () => {
+  const dir = makeProject();
+  addMergedEvidence(dir);
+  assert.equal(node('run.mjs', dir, ['002', '--dry-run']).status, 0);
+  const worktree = join(dirname(dir), `${basename(dir)}.koba`, '002');
+  const git = gitIn(worktree);
+  write(worktree, '.koba/evidence/002/002-top.png', 'w');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'evidence of 002');
+  git('rm', '-q', '--', '.koba/evidence/003/003-home.png', '.koba/evidence/003/ac3-full.txt', '.koba/evidence/002/002-top.png');
+  git('commit', '-q', '-m', 'Prune the evidence of merged specs');
+  const r = node('run.mjs', dir, ['002', '--dry-run']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /brought back 2 evidence files of merged specs that an earlier run pruned on koba\/002-approved/);
+  assert.equal(git('log', '-1', '--format=%s').trim(), 'Bring back the evidence of merged specs pruned on an earlier run');
+  assert.equal(git('diff', '--name-only', 'main', 'HEAD', '--', '.koba/evidence/003').trim(), '', 'nothing of 003 differs from main');
+  assert.ok(!treeFiles(worktree).includes('.koba/evidence/002/002-top.png'), "the spec's own evidence is left as it is");
+  assert.equal(git('status', '--porcelain').trim(), '');
+  assert.doesNotMatch(node('run.mjs', dir, ['002', '--dry-run']).stdout, /brought back/, 'nothing to bring back the second time');
+});
+
 test('follow-ups: a draft work item gathers the open points of the follow-up issues, with the issues the spec closes (koba#20)', () => {
   assert.deepEqual(openFollowUpItems('Intro\n\n- [ ] one point\n- [x] done point\n  - [ ] nested point\n- plain line\n'), ['one point', 'nested point']);
   const dir = makeProject();
