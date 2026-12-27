@@ -2,6 +2,10 @@
 
 Each entry names the record it came from (its ID: an issue labeled `koba-record` in the app's repository, or before v0.11.0 a file in the app's `.koba/log/`).
 
+## v0.22.0 (2026-12-27)
+
+- `koba-run` stops in the preflight when an earlier run of the spec finished (the spec is `status: done` on the work branch) and the change on the branch, in the files the work item patch touches, is no longer that patch (koba#42, seen on kotonoha#721: spec 171 ran a second time after a human fix on its branch, and stopped only after the verifier, on a criterion that names the patch-id of the work item patch). The message names the two patch-ids and says to take the fix into the patch on the base branch (and any id the spec writes for it), or take it off the branch. A run that stopped half way is not checked. `--dry-run` checks it too. With tests; not yet seen in a run
+
 ## v0.21.0 (2026-12-27)
 
 - `koba-run` brings back, before the agent starts, the evidence of other specs that the work branch deleted compared with the base branch (koba#42, seen on kotonoha#728: spec 172 ran a second time after a human fix, and its verifier rejected it because the clean-up of merged evidence that the first run's `koba-merge` had committed on the branch deleted spec 171's files, outside spec 172's scope). The files come back from the base branch in one commit, "Bring back the evidence of merged specs pruned on an earlier run"; the spec's own evidence is not touched, and `koba-merge` prunes again at the end. `--dry-run` does it too. With tests; not yet seen in a run

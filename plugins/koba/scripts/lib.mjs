@@ -185,6 +185,38 @@ export function patchDependencyFiles(dir, specId) {
   return files.some((p) => LOCK_FILES.includes(basename(p))) ? { patch, files } : null;
 }
 
+// After a run finished (the spec is marked done on the work branch), the branch's change to the files of the work item
+// patch, against what the patch holds: a fix made by hand after the run (a test's time limit raised for the CI runner,
+// kotonoha#721) makes them differ, and a spec that asks for "the change is the patch" can no longer be met by a second
+// run, which then stops only after the verifier (koba#42). Compared by `git patch-id --stable` of `git diff` from the
+// common ancestor with the base, as the specs of kotonoha check it. null when they agree, when the run did not finish,
+// or when there is no patch; otherwise { patch, branch, expected }.
+export function finishedChangeDiffers(dir, base, specId, specFile) {
+  const spec = join(dir, 'specs', specFile);
+  if (!existsSync(spec) || !/^status:\s*done\b/m.test(/^---\n([\s\S]*?)\n---/.exec(readFileSync(spec, 'utf8'))?.[1] ?? '')) return null;
+  const items = join(dir, 'work-items');
+  if (!existsSync(items)) return null;
+  const name = readdirSync(items).sort().find((f) => f === `${specId}.patch` || (f.startsWith(`${specId}-`) && f.endsWith('.patch')));
+  if (!name) return null;
+  const patch = `work-items/${name}`;
+  const numstat = spawnSync('git', ['apply', '--numstat', '-z', patch], { cwd: dir, encoding: 'utf8' });
+  if (numstat.status !== 0) return null;
+  const parts = numstat.stdout.split('\0');
+  const paths = [];
+  for (let i = 0; i < parts.length; i++) {
+    const m = /^[-\d]+\t[-\d]+\t(.*)$/s.exec(parts[i]);
+    if (!m) continue;
+    if (m[1] === '') { paths.push(parts[i + 1], parts[i + 2]); i += 2; } else paths.push(m[1]);
+  }
+  const from = tryGit(dir, ['merge-base', base, 'HEAD']);
+  if (from === null || paths.length === 0) return null;
+  const id = (input) => (spawnSync('git', ['patch-id', '--stable'], { cwd: dir, input, encoding: 'utf8' }).stdout || '').split(' ')[0];
+  const diff = spawnSync('git', ['diff', '--no-color', '--no-ext-diff', from, 'HEAD', '--', ...paths], { cwd: dir, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).stdout || '';
+  const branch = id(diff);
+  const expected = id(readFileSync(join(dir, patch), 'utf8'));
+  return branch && expected && branch !== expected ? { patch, branch, expected } : null;
+}
+
 // Uncommitted files (excluding .koba/run/).
 function uncommittedFiles(dir) {
   // Do not use tryGit: it trims surrounding whitespace (when the leading status column is a space, the first character of the path is lost).
